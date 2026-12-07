@@ -13,9 +13,9 @@
 <svelte:head><title>{data.strategy.name} · AI Portfolios</title></svelte:head>
 
 <div class="flex flex-col gap-6">
-	<a href={resolve('strategies')} class="text-sm text-muted-foreground hover:text-foreground"
-		>← Strategies</a
-	>
+	<a href={resolve('strategies')} class="text-sm text-muted-foreground hover:text-foreground">
+		← Strategies
+	</a>
 
 	<div class="flex flex-wrap items-center justify-between gap-4">
 		<div class="flex min-w-0 items-baseline gap-2">
@@ -80,9 +80,9 @@
 							{/if}
 						</Table.Cell>
 						<Table.Cell class="text-muted-foreground">{formatDateTime(v.createdAt)}</Table.Cell>
-						<Table.Cell class="text-right tabular-nums"
-							>{v.length.toLocaleString('en-US')}</Table.Cell
-						>
+						<Table.Cell class="text-right tabular-nums">
+							{v.length.toLocaleString('en-US')}
+						</Table.Cell>
 					</Table.Row>
 				{/each}
 			</Table.Body>

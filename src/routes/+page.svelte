@@ -61,12 +61,12 @@
 								{summary.portfolio.name}
 							</a>
 						</Table.Cell>
-						<Table.Cell class="text-right"
-							><SignedValue value={summary.metrics.totalReturn} /></Table.Cell
-						>
-						<Table.Cell class="text-right"
-							><SignedValue value={summary.metrics.lastDayReturn} /></Table.Cell
-						>
+						<Table.Cell class="text-right">
+							<SignedValue value={summary.metrics.totalReturn} />
+						</Table.Cell>
+						<Table.Cell class="text-right">
+							<SignedValue value={summary.metrics.lastDayReturn} />
+						</Table.Cell>
 						<Table.Cell class="text-right">
 							<SignedValue value={summary.metrics.cumPnl} kind="money" />
 						</Table.Cell>

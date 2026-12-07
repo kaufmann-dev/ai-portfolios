@@ -37,9 +37,9 @@
 				</Empty.Description>
 			</Empty.Header>
 
-			<Empty.Content
-				><Button href={resolve('strategies/new')}><Plus />New strategy</Button></Empty.Content
-			>
+			<Empty.Content>
+				<Button href={resolve('strategies/new')}><Plus />New strategy</Button>
+			</Empty.Content>
 		</Empty.Root>
 	{:else}
 		<Table.Root>

@@ -12,8 +12,10 @@
 <div class="flex flex-col gap-6">
 	<a
 		href={resolve('/strategies/[slug]', { slug: data.strategy.slug })}
-		class="text-sm text-muted-foreground hover:text-foreground">← {data.strategy.name}</a
+		class="text-sm text-muted-foreground hover:text-foreground"
 	>
+		← {data.strategy.name}
+	</a>
 
 	<div class="flex flex-col gap-1">
 		<h1 class="text-2xl font-semibold">

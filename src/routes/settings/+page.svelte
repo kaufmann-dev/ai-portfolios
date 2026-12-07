@@ -45,18 +45,18 @@
 				<dt class="font-medium">Claude Code</dt>
 				<dd class="flex flex-col gap-2">
 					<CopyField value={claudeCode} label="Claude Code command" />
-					<span class="text-muted-foreground"
-						>Then run <code>/mcp</code> and choose Authenticate.</span
-					>
+					<span class="text-muted-foreground">
+						Then run <code>/mcp</code> and choose Authenticate.
+					</span>
 				</dd>
 			</div>
 			<div class="flex flex-col gap-2">
 				<dt class="font-medium">Codex</dt>
 				<dd class="flex flex-col gap-2">
 					<CopyField value={codex} label="Codex command" />
-					<span class="text-muted-foreground"
-						>Then run <code>codex mcp login ai-portfolios</code>.</span
-					>
+					<span class="text-muted-foreground">
+						Then run <code>codex mcp login ai-portfolios</code>.
+					</span>
 				</dd>
 			</div>
 			<div class="flex flex-col gap-1">
