@@ -62,12 +62,8 @@ signed-in user sees all portfolios.
 
 The app exposes a remote Streamable HTTP MCP server at `<ORIGIN>/mcp` with a built-in OAuth 2.1
 authorization server (Pocket ID sign-in, consent screen, CIMD, and Dynamic Client Registration).
-Revoke connected clients at any time in Settings.
-
-```bash
-claude mcp add -s user --transport http ai-portfolios https://app.example.com/mcp
-codex mcp add ai-portfolios --url https://app.example.com/mcp && codex mcp login ai-portfolios
-```
+Add that URL as a remote MCP server in your AI agent; Settings shows it to copy. Revoke connected
+clients at any time in Settings.
 
 - **Closing-price fills:** Submissions fill at the next U.S. market close; pending rebalances list
   mirrored orders until then.

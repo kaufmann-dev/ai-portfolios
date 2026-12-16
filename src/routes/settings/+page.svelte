@@ -8,11 +8,6 @@
 	import { formatDateTime } from '#lib/format.js';
 
 	let { data } = $props();
-
-	const claudeCode = $derived(
-		`claude mcp add -s user --transport http ai-portfolios ${data.mcpUrl}`
-	);
-	const codex = $derived(`codex mcp add ai-portfolios --url ${data.mcpUrl}`);
 </script>
 
 <svelte:head><title>Settings · AI Portfolios</title></svelte:head>
@@ -35,44 +30,11 @@
 		<div class="flex flex-col gap-1">
 			<h2 id="mcp" class="text-lg font-semibold">MCP server</h2>
 			<p class="max-w-prose text-sm text-muted-foreground">
-				Add this URL as a remote MCP server (Streamable HTTP). The client opens a browser window
-				where you sign in with Pocket ID and approve its access. No API key is needed.
+				Add this URL as a remote MCP server (Streamable HTTP) in your AI agent. It opens a browser
+				window where you sign in with Pocket ID and approve its access. No API key is needed.
 			</p>
 		</div>
 		<CopyField value={data.mcpUrl} label="MCP URL" />
-		<dl class="grid grid-cols-1 gap-4 text-sm">
-			<div class="flex flex-col gap-2">
-				<dt class="font-medium">Claude Code</dt>
-				<dd class="flex flex-col gap-2">
-					<CopyField value={claudeCode} label="Claude Code command" />
-					<span class="text-muted-foreground">
-						Then run <code>/mcp</code> and choose Authenticate.
-					</span>
-				</dd>
-			</div>
-			<div class="flex flex-col gap-2">
-				<dt class="font-medium">Codex</dt>
-				<dd class="flex flex-col gap-2">
-					<CopyField value={codex} label="Codex command" />
-					<span class="text-muted-foreground">
-						Then run <code>codex mcp login ai-portfolios</code>.
-					</span>
-				</dd>
-			</div>
-			<div class="flex flex-col gap-1">
-				<dt class="font-medium">Claude (web and desktop)</dt>
-				<dd class="text-muted-foreground">
-					Settings → Connectors → Add custom connector, then paste the MCP URL.
-				</dd>
-			</div>
-			<div class="flex flex-col gap-1">
-				<dt class="font-medium">ChatGPT</dt>
-				<dd class="text-muted-foreground">
-					Settings → Apps &amp; Connectors → Advanced settings → enable Developer mode, then create
-					a connector with the MCP URL and OAuth authentication.
-				</dd>
-			</div>
-		</dl>
 	</section>
 
 	<section class="flex flex-col gap-4" aria-labelledby="apps">
