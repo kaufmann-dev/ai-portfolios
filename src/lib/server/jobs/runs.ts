@@ -37,7 +37,8 @@ export async function loadProgress() {
 		companyCoverage()
 	]);
 	return {
-		sessions,
+		// More are kept than reviews need.
+		sessions: Math.min(sessions, YEAR_SESSIONS + 1),
 		sessionsNeeded: YEAR_SESSIONS + 1,
 		companies: coverage.loaded,
 		companiesTracked: coverage.tracked,
