@@ -74,6 +74,9 @@ Do not use frameworks or libraries just because they are installed. Keep optiona
 - The free Massive plan allows five requests a minute. `massive/client.ts` slows down once it is
   refused, so requests can wait for minutes: only background jobs may call Massive, never a page or
   a tool of Claude's.
+- `yahoo/client.ts` reads company figures from Yahoo Finance's website. That is unofficial and can
+  fail at any time, so nothing but Claude's tool `get_company_figures` may depend on it. Yahoo's
+  enterprise value and price-to-book mix two currencies for many foreign companies: do not use them.
 - `auth` is created by `initAuth()` in the server `init` hook after migrations, because it fetches
   Pocket ID discovery on creation; never construct it at import time.
 - Better Auth tables live in `src/lib/server/db/auth-schema.ts`, generated with `npx auth generate`.

@@ -10,9 +10,11 @@ import { rankIndustries, screenCompanies } from '../market/ranking';
 import { loadCompanies } from '../services/companies';
 import { ServiceError } from '../services/errors';
 import { screenFalls } from '../services/falls';
+import { getCompanyFigures, type FiguresResult } from '../services/figures';
 import { getPriceHistory, screenMovers, type PriceHistory } from '../services/history';
 import { submitTarget, type PendingRebalance, type Portfolio } from '../services/portfolios';
 import { tickerNames } from '../services/tickers';
+import type { Statement } from '../yahoo/client';
 
 const SERVER = 'portfolio';
 
@@ -29,6 +31,7 @@ const price = (value: number | null) => round(value, 4);
 const percent = (value: number | null) => round(value === null ? null : value * 100, 2);
 const billions = (value: number | null) => round(value === null ? null : value / 1e9, 2);
 const millions = (value: number) => round(value / 1e6, 1);
+const wholeMillions = (value: number | null) => round(value === null ? null : value / 1e6, 0);
 
 async function answer(fn: () => Promise<unknown>) {
 	try {
@@ -73,6 +76,98 @@ function historyOut(h: PriceHistory, name: string | undefined) {
 				price(b.close),
 				Math.round(b.volume)
 			])
+		}
+	};
+}
+
+function figuresOut(f: FiguresResult) {
+	if ('error' in f) return f;
+	const statement = (s: Statement) => [
+		s.end,
+		wholeMillions(s.revenue),
+		wholeMillions(s.grossProfit),
+		wholeMillions(s.operatingIncome),
+		wholeMillions(s.netIncome),
+		wholeMillions(s.operatingCashFlow),
+		wholeMillions(s.capitalExpenditure),
+		wholeMillions(s.stockCompensation)
+	];
+	return {
+		ticker: f.ticker,
+		name: f.name,
+		industry: f.industry,
+		marketValueBillionsUsd: billions(f.marketValue),
+		priceToEarnings: {
+			lastFourQuarters: round(f.priceToEarnings.past, 1),
+			nextFiscalYear: round(f.priceToEarnings.expected, 1)
+		},
+		dividendYieldPct: percent(f.dividendYield),
+		statements: {
+			currency: f.currency,
+			unit: 'millions',
+			columns: [
+				'end',
+				'revenue',
+				'grossProfit',
+				'operatingIncome',
+				'netIncome',
+				'operatingCashFlow',
+				'capitalExpenditure',
+				'stockCompensation'
+			],
+			years: f.years.map(statement),
+			quarters: f.quarters.map(statement),
+			balance: f.balance && {
+				end: f.balance.end,
+				cash: wholeMillions(f.balance.cash),
+				debt: wholeMillions(f.balance.debt),
+				equity: wholeMillions(f.balance.equity)
+			}
+		},
+		estimates: {
+			epsCurrency: f.epsCurrency,
+			columns: [
+				'period',
+				'end',
+				'eps',
+				'epsLow',
+				'epsHigh',
+				'epsYearAgo',
+				'eps30DaysAgo',
+				'eps90DaysAgo',
+				'analysts',
+				'revenueMillions',
+				'revenueYearAgoMillions'
+			],
+			rows: f.estimates.map((e) => [
+				e.period,
+				e.end,
+				round(e.eps, 2),
+				round(e.epsLow, 2),
+				round(e.epsHigh, 2),
+				round(e.epsYearAgo, 2),
+				round(e.eps30DaysAgo, 2),
+				round(e.eps90DaysAgo, 2),
+				e.analysts,
+				wholeMillions(e.revenue),
+				wholeMillions(e.revenueYearAgo)
+			])
+		},
+		results: {
+			columns: ['quarterEnd', 'eps', 'epsExpected'],
+			rows: f.results.map((r) => [r.end, round(r.eps, 2), round(r.expected, 2)])
+		},
+		nextResults: f.nextResults,
+		shortInterest: f.shortInterest && {
+			date: f.shortInterest.date,
+			percentOfFloat: percent(f.shortInterest.ofFloat),
+			daysToCover: round(f.shortInterest.daysToCover, 1)
+		},
+		priceTargets: f.priceTargets && {
+			average: price(f.priceTargets.average),
+			low: price(f.priceTargets.low),
+			high: price(f.priceTargets.high),
+			analysts: f.priceTargets.analysts
 		}
 	};
 }
@@ -138,6 +233,19 @@ export function reviewTools(portfolio: Portfolio, decide: (decision: Decision) =
 						const histories = await getPriceHistory(tickers, sessions);
 						return histories.map((h) => historyOut(h, names.get(h.ticker)));
 					}),
+				readOnly
+			),
+			tool(
+				'get_company_figures',
+				'Accounts, estimates, and valuation of up to 5 companies from Yahoo Finance: revenue, ' +
+					'profit, and cash flow of the last fiscal years and quarters, cash and debt, what ' +
+					'analysts expect and how that has changed, the last results against expectations, the ' +
+					'date of the next ones, the shares sold short, and price targets. Statements and ' +
+					'estimates of foreign companies are often in another currency than the share price. A ' +
+					'figure can be missing or wrong: confirm those a decision rests on in a release or ' +
+					'filing of the company.',
+				{ tickers: z.array(ticker).min(1).max(5) },
+				({ tickers }) => answer(async () => (await getCompanyFigures(tickers)).map(figuresOut)),
 				readOnly
 			),
 			tool(
@@ -470,6 +578,8 @@ export function describeStep(
 			return { kind: 'page', text: String(input.url ?? '') };
 		case 'get_price_history':
 			return { kind: 'data', text: `Prices of ${[input.tickers ?? []].flat().join(', ')}` };
+		case 'get_company_figures':
+			return { kind: 'data', text: `Figures of ${[input.tickers ?? []].flat().join(', ')}` };
 		case 'screen_movers':
 			return { kind: 'data', text: 'Unusually large moves' };
 		case 'rank_industries':

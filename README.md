@@ -18,8 +18,9 @@ against the S&P 500.
 - **No-cash accounting:** Daily P&L is divided by prior-close gross exposure and compounded; splits
   adjust shares and cash dividends credit or charge on ex-date.
 - **Market data:** Prices, splits, and dividends come from [Massive](https://massive.com), whose free
-  plan is enough, and company results and announcements from the SEC. The first start loads a year of
-  prices and 1,000 companies, which takes a few hours.
+  plan is enough, and company results and announcements from the SEC. During a review, Claude also
+  looks up accounts and estimates on Yahoo Finance. The first start loads a year of prices and 1,000
+  companies, which takes a few hours.
 - **Strategies:** Two come with the app: Winners Keep Winning, reviewed monthly, and No Reason to
   Fall, an experiment reviewed daily. Add your own in the app; every change is saved as a version.
 
