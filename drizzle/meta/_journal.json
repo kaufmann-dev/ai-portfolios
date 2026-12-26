@@ -57,6 +57,13 @@
       "when": 1793904923063,
       "tag": "0007_drop_strategy_content",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798323178459,
+      "tag": "0008_remove_old_portfolios",
+      "breakpoints": true
     }
   ]
 }
