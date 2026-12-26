@@ -85,6 +85,13 @@
       "when": 1798326643015,
       "tag": "0011_replace_daily_strategy",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1798328388344,
+      "tag": "0012_shorten_strategies_add_portfolios",
+      "breakpoints": true
     }
   ]
 }

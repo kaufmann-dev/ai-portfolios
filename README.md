@@ -13,23 +13,22 @@ against the S&P 500.
 
 - **Reviews:** Each strategy is reviewed daily, weekly, or monthly, once the closing prices are in.
   Reviews run one after another through the Claude Agent SDK, and a failed one is tried again.
-- **Closing-price fills:** Orders fill at the first close after the review. Holidays and early closes
-  come from the exchange's calendar.
+- **Closing-price fills:** Orders fill at the first close after the review. Holidays and early
+  closes come from the exchange's calendar.
 - **No-cash accounting:** Daily P&L is divided by prior-close gross exposure and compounded; splits
   adjust shares and cash dividends credit or charge on ex-date.
-- **Market data:** Prices, splits, and dividends come from [Massive](https://massive.com), whose free
-  plan is enough, and company results and announcements from the SEC. During a review, Claude also
-  looks up accounts and estimates on Yahoo Finance. The first start loads a year of prices and 1,000
-  companies, which takes a few hours.
-- **Strategies:** Two come with the app: Winners Keep Winning, reviewed monthly, follows fixed rules.
-  Best Judgment, reviewed weekly, is an experiment in which Claude decides by its own judgment. Add
-  your own in the app; every change is saved as a version.
+- **Market data:** Prices, splits, and dividends come from [Massive](https://massive.com), whose
+  free plan is enough, and company results and announcements from the SEC. During a review, Claude
+  also looks up accounts and estimates on Yahoo Finance. The first start loads a year of prices and
+  1,000 companies, which takes a few hours.
+- **Strategies:** Two come with the app, each with a portfolio: Winners Keep Winning, reviewed
+  monthly, follows fixed rules. Best Judgment, reviewed weekly, is an experiment in which Claude
+  decides by its own judgment. Add your own in the app; every change is saved as a version.
 
 ## Development
 
-Requires Node 26, pnpm 12, and PostgreSQL (locally, database `ai_portfolios` in the Podman
-container `postgres-sveltekit`). Pending Drizzle migrations run automatically when the server
-starts.
+Requires Node 26, pnpm 12, and PostgreSQL (locally, database `ai_portfolios` in the Podman container
+`postgres-sveltekit`). Pending Drizzle migrations run automatically when the server starts.
 
 ```bash
 pnpm install
@@ -85,7 +84,7 @@ signed-in user sees all portfolios.
   automatically on startup.
 - **Environment Variables:** Set every required variable from
   [Environment Variables](#environment-variables) at runtime; none are needed at build time.
-- **Memory:** Allow about 1 GiB on top of the app, because each review starts Claude Code (about
-  300 MB on disk) as a child process.
+- **Memory:** Allow about 1 GiB on top of the app, because each review starts Claude Code (about 300
+  MB on disk) as a child process.
 
 [agents-md]: AGENTS.md
