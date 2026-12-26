@@ -1,37 +1,26 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
+	import BackLink from '#lib/components/back-link.svelte';
 	import { formatDateTime } from '#lib/format.js';
 
 	let { data } = $props();
+	const { strategy } = $derived(data);
 </script>
 
-<svelte:head>
-	<title>{data.strategy.name} v{data.strategy.version} · AI Portfolios</title>
-</svelte:head>
+<svelte:head><title>{strategy.name} v{strategy.version} · AI Portfolios</title></svelte:head>
 
-<div class="flex flex-col gap-6">
-	<a
-		href={resolve('/strategies/[slug]', { slug: data.strategy.slug })}
-		class="text-sm text-muted-foreground hover:text-foreground"
-	>
-		← {data.strategy.name}
-	</a>
-
-	<div class="flex flex-col gap-1">
-		<h1 class="text-2xl font-semibold">
-			{data.strategy.name}
-			<span class="text-base font-normal text-muted-foreground">v{data.strategy.version}</span>
-		</h1>
-		<p class="text-sm text-muted-foreground">
-			Saved {formatDateTime(data.strategy.versionCreatedAt)}.
-			{#if data.strategy.version === data.strategy.latestVersion}
-				This is the current version.
-			{:else}
-				Read-only; the current version is v{data.strategy.latestVersion}.
-			{/if}
+<div class="flex flex-col gap-3">
+	<BackLink href={resolve('/strategies/[slug]', { slug: strategy.slug })}>{strategy.name}</BackLink>
+	<div>
+		<h1 class="text-xl font-semibold">{strategy.name} v{strategy.version}</h1>
+		<p class="text-xs text-muted-foreground">
+			Saved {formatDateTime(strategy.versionCreatedAt)}
+			{strategy.version === strategy.latestVersion
+				? '· current version'
+				: `· replaced by v${strategy.latestVersion}`}
 		</p>
 	</div>
-
-	<pre class="border p-4 font-mono text-sm wrap-anywhere whitespace-pre-wrap">{data.strategy
-			.content}</pre>
+	<p class="max-w-160 rounded-lg bg-card p-4 font-mono text-sm wrap-anywhere whitespace-pre-wrap">
+		{strategy.content}
+	</p>
 </div>

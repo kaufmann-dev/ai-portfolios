@@ -2,35 +2,77 @@
 	import { fromAction } from 'svelte/attachments';
 	import { superForm, type Infer, type SuperValidated } from 'sveltekit-superforms';
 	import { zod4Client } from 'sveltekit-superforms/adapters';
+	import type { ResolvedPathname } from '$app/types';
+	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Form from '#lib/components/ui/form/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
+	import * as InputGroup from '#lib/components/ui/input-group/index.js';
+	import * as NativeSelect from '#lib/components/ui/native-select/index.js';
+	import { Switch } from '#lib/components/ui/switch/index.js';
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
-	import { portfolioSchema } from '#lib/schemas.js';
+	import { MODELS } from '#lib/models.js';
+	import { portfolioSchema, type Cadence } from '#lib/schemas.js';
 
 	let {
 		data,
-		action,
+		strategies,
+		title,
 		submitLabel,
-		onsaved
+		cancelHref,
+		existing = false
 	}: {
 		data: SuperValidated<Infer<typeof portfolioSchema>>;
-		action: string;
+		strategies: { id: number; name: string; cadence: Cadence }[];
+		title: string;
 		submitLabel: string;
-		onsaved?: () => void;
+		cancelHref: ResolvedPathname;
+		existing?: boolean;
 	} = $props();
 
 	// svelte-ignore state_referenced_locally
-	const form = superForm(data, {
-		validators: zod4Client(portfolioSchema),
-		resetForm: false,
-		onUpdated: ({ form }) => {
-			if (form.valid) onsaved?.();
-		}
-	});
+	const form = superForm(data, { validators: zod4Client(portfolioSchema), resetForm: false });
 	const { form: formData, enhance, submitting } = form;
+	const strategy = $derived(strategies.find((s) => s.id === $formData.strategyId));
+
+	/** A new portfolio is called like its strategy until the owner enters another name. */
+	function choose(id: number) {
+		if (!existing && (!$formData.name || $formData.name === strategy?.name)) {
+			$formData.name = strategies.find((s) => s.id === id)?.name ?? '';
+		}
+		$formData.strategyId = id;
+	}
 </script>
 
-<form method="POST" {action} {@attach fromAction(enhance)} class="flex min-w-0 flex-col gap-4">
+<form
+	method="POST"
+	action={existing ? '?/save' : undefined}
+	{@attach fromAction(enhance)}
+	class="flex max-w-160 flex-col gap-6 rounded-xl bg-card p-6"
+>
+	<h1 class="text-lg font-semibold">{title}</h1>
+	<Form.Field {form} name="strategyId">
+		<Form.Control>
+			{#snippet children({ props })}
+				<Form.Label>Strategy</Form.Label>
+				<NativeSelect.Root
+					{...props}
+					bind:value={() => $formData.strategyId, choose}
+					class="w-full"
+				>
+					{#if !strategy}<NativeSelect.Option value={0} disabled>
+							Choose one
+						</NativeSelect.Option>{/if}
+					{#each strategies as s (s.id)}
+						<NativeSelect.Option value={s.id}>{s.name}</NativeSelect.Option>
+					{/each}
+				</NativeSelect.Root>
+			{/snippet}
+		</Form.Control>
+		{#if strategy}
+			<Form.Description>Claude reviews the portfolio {strategy.cadence}.</Form.Description>
+		{/if}
+		<Form.FieldErrors />
+	</Form.Field>
 	<Form.Field {form} name="name">
 		<Form.Control>
 			{#snippet children({ props })}
@@ -40,24 +82,68 @@
 		</Form.Control>
 		<Form.FieldErrors />
 	</Form.Field>
-	<Form.Field {form} name="slug">
+	<div class="grid gap-6 sm:grid-cols-2">
+		<Form.Field {form} name="size">
+			<Form.Control>
+				{#snippet children({ props })}
+					<Form.Label>Size</Form.Label>
+					<InputGroup.Root>
+						<InputGroup.Addon>$</InputGroup.Addon>
+						<InputGroup.Input
+							{...props}
+							type="number"
+							inputmode="numeric"
+							bind:value={$formData.size}
+						/>
+					</InputGroup.Root>
+				{/snippet}
+			</Form.Control>
+			<Form.Description>
+				{existing ? 'A change applies from the next review on.' : 'The amount Claude invests.'}
+			</Form.Description>
+			<Form.FieldErrors />
+		</Form.Field>
+		<Form.Field {form} name="model">
+			<Form.Control>
+				{#snippet children({ props })}
+					<Form.Label>Model</Form.Label>
+					<NativeSelect.Root {...props} bind:value={$formData.model} class="w-full">
+						{#each MODELS as model (model.id)}
+							<NativeSelect.Option value={model.id}>{model.name}</NativeSelect.Option>
+						{/each}
+					</NativeSelect.Root>
+				{/snippet}
+			</Form.Control>
+			<Form.FieldErrors />
+		</Form.Field>
+	</div>
+	<Form.Field {form} name="notes">
 		<Form.Control>
 			{#snippet children({ props })}
-				<Form.Label>Slug</Form.Label>
-				<Input {...props} bind:value={$formData.slug} placeholder="Derived from the name" />
+				<Form.Label>Notes</Form.Label>
+				<Textarea {...props} bind:value={$formData.notes} />
 			{/snippet}
 		</Form.Control>
-		<Form.Description>The AI refers to the portfolio by this identifier.</Form.Description>
+		<Form.Description>Optional. What Claude should know beyond the strategy.</Form.Description>
 		<Form.FieldErrors />
 	</Form.Field>
-	<Form.Field {form} name="description">
-		<Form.Control>
-			{#snippet children({ props })}
-				<Form.Label>Description</Form.Label>
-				<Textarea {...props} bind:value={$formData.description} rows={3} />
-			{/snippet}
-		</Form.Control>
-		<Form.FieldErrors />
-	</Form.Field>
-	<Form.Button disabled={$submitting} class="self-end">{submitLabel}</Form.Button>
+	{#if existing}
+		<Form.Field {form} name="active" class="flex items-center justify-between gap-4 space-y-0">
+			<Form.Control>
+				{#snippet children({ props })}
+					<div class="flex flex-col gap-1">
+						<Form.Label>Scheduled reviews</Form.Label>
+						<Form.Description>
+							When off, Claude only reviews the portfolio if you ask.
+						</Form.Description>
+					</div>
+					<Switch {...props} bind:checked={$formData.active} />
+				{/snippet}
+			</Form.Control>
+		</Form.Field>
+	{/if}
+	<div class="flex justify-end gap-2">
+		<Button href={cancelHref} variant="secondary">Cancel</Button>
+		<Form.Button disabled={$submitting}>{submitLabel}</Form.Button>
+	</div>
 </form>

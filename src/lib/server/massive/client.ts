@@ -1,23 +1,20 @@
 import { MASSIVE_API_KEY } from '$app/env/private';
-import { getMassivePlan } from '../services/settings';
-import { RateLimiter } from './limiter';
+import { newYorkTime } from '../market/calendar';
 
 const BASE_URL = 'https://api.massive.com';
 const PAGE_LIMIT = 5000;
 const MAX_PAGES = 20;
 const TIMEOUT_MS = 30_000;
-const MAX_ATTEMPTS = 3;
-const RATE_LIMITED_WAIT_MS = 60_000;
-
-/** The free Basic plan allows 5 requests per minute; Starter and higher are unlimited. */
-const basicLimiter = new RateLimiter(5, 60_000);
+/** Time between requests once Massive has refused one: the free plan allows five a minute. */
+const PACED_MS = 12_500;
+/** How long a refused request waits before it is sent again, and how often. */
+const REFUSED_WAIT_MS = 15_000;
+const MAX_ATTEMPTS = 20;
 
 export class MassiveError extends Error {
 	constructor(
 		message: string,
-		readonly status: number | null,
-		/** Worth retrying on a later run: rate limits, outages, network failures. */
-		readonly transient: boolean
+		readonly status: number | null
 	) {
 		super(message);
 	}
@@ -25,9 +22,19 @@ export class MassiveError extends Error {
 
 type Json = Record<string, unknown>;
 
+let spacing = 0;
+let nextStart = 0;
+
+/** Waits for this request's place in line. Unpaced until the first 429, so paid plans run freely. */
+async function takeTurn(): Promise<void> {
+	const start = Math.max(Date.now(), nextStart);
+	nextStart = start + spacing;
+	if (start > Date.now()) await new Promise((r) => setTimeout(r, start - Date.now()));
+}
+
 async function getJson(url: string): Promise<Json> {
 	for (let attempt = 1; ; attempt++) {
-		if ((await getMassivePlan()) === 'basic') await basicLimiter.acquire();
+		await takeTurn();
 		let response: Response;
 		try {
 			response = await fetch(url, {
@@ -35,21 +42,20 @@ async function getJson(url: string): Promise<Json> {
 				signal: AbortSignal.timeout(TIMEOUT_MS)
 			});
 		} catch (error) {
-			throw new MassiveError(`Massive request failed: ${(error as Error).message}`, null, true);
+			throw new MassiveError(`Massive could not be reached: ${(error as Error).message}`, null);
 		}
 		if (response.status === 429 && attempt < MAX_ATTEMPTS) {
-			const retryAfter = Number(response.headers.get('retry-after'));
-			await new Promise((resolve) =>
-				setTimeout(resolve, retryAfter > 0 ? retryAfter * 1000 : RATE_LIMITED_WAIT_MS)
-			);
+			spacing = PACED_MS;
+			nextStart = Math.max(nextStart, Date.now() + REFUSED_WAIT_MS);
 			continue;
 		}
 		if (!response.ok) {
-			const path = new URL(url).pathname;
+			const refused = response.status === 401 || response.status === 403;
 			throw new MassiveError(
-				`Massive ${path} responded ${response.status}`,
-				response.status,
-				response.status === 429 || response.status >= 500
+				refused
+					? `Massive did not accept the API key for ${new URL(url).pathname}.`
+					: `Massive ${new URL(url).pathname} responded ${response.status}.`,
+				response.status
 			);
 		}
 		return (await response.json()) as Json;
@@ -63,17 +69,11 @@ function buildUrl(path: string, params: Record<string, string | number> = {}): s
 }
 
 /** Every page of a listing. Throws rather than return a truncated listing. */
-async function paginate(
-	path: string,
-	params: Record<string, string | number>,
-	maxPages = MAX_PAGES
-): Promise<Json[]> {
+async function paginate(path: string, params: Record<string, string | number>): Promise<Json[]> {
 	const results: Json[] = [];
 	let url: string | undefined = buildUrl(path, params);
 	for (let page = 0; url; page++) {
-		if (page === maxPages) {
-			throw new MassiveError(`Massive ${path} has more than ${maxPages} pages`, null, false);
-		}
+		if (page === MAX_PAGES) throw new MassiveError(`Massive ${path} has too many pages`, null);
 		const body = await getJson(url);
 		results.push(...((body.results as Json[] | undefined) ?? []));
 		url = typeof body.next_url === 'string' ? body.next_url : undefined;
@@ -94,16 +94,19 @@ export interface DailyBar {
 }
 
 /**
- * Daily bars of every U.S. stock on one session, unadjusted or adjusted for the splits Massive
- * knows of. Empty when Massive has no data for the session yet.
+ * Unadjusted daily bars of every U.S. stock on one session. Empty when Massive has no data for the
+ * session; null while the account's plan does not serve it yet (the free plan has a delay).
  */
-export async function fetchGroupedBars(
-	date: string,
-	adjusted: boolean
-): Promise<Map<string, DailyBar>> {
-	const body = await getJson(
-		buildUrl(`/v2/aggs/grouped/locale/us/market/stocks/${date}`, { adjusted: String(adjusted) })
-	);
+export async function fetchGroupedBars(date: string): Promise<Map<string, DailyBar> | null> {
+	let body: Json;
+	try {
+		body = await getJson(
+			buildUrl(`/v2/aggs/grouped/locale/us/market/stocks/${date}`, { adjusted: 'false' })
+		);
+	} catch (error) {
+		if (error instanceof MassiveError && error.status === 403) return null;
+		throw error;
+	}
 	const bars = new Map<string, DailyBar>();
 	for (const bar of (body.results as Json[] | undefined) ?? []) {
 		const close = positive(bar.c);
@@ -113,22 +116,10 @@ export async function fetchGroupedBars(
 			high: positive(bar.h) ?? close,
 			low: positive(bar.l) ?? close,
 			close,
-			volume: typeof bar.v === 'number' && bar.v > 0 ? bar.v : 0
+			volume: positive(bar.v) ?? 0
 		});
 	}
 	return bars;
-}
-
-/** Unadjusted close for one ticker on one session, or null. */
-export async function fetchTickerClose(ticker: string, date: string): Promise<number | null> {
-	const body = await getJson(
-		buildUrl(`/v2/aggs/ticker/${encodeURIComponent(ticker)}/range/1/day/${date}/${date}`, {
-			adjusted: 'false'
-		})
-	);
-	const bar = ((body.results as Json[] | undefined) ?? [])[0];
-
-	return typeof bar?.c === 'number' ? bar.c : null;
 }
 
 export interface SplitEvent {
@@ -146,45 +137,40 @@ export async function fetchSplits(from: string, to = from): Promise<SplitEvent[]
 		'execution_date.lte': to,
 		limit: PAGE_LIMIT
 	});
-
-	return rows.flatMap((row) =>
-		typeof row.ticker === 'string' &&
-		typeof row.execution_date === 'string' &&
-		typeof row.split_from === 'number' &&
-		typeof row.split_to === 'number' &&
-		row.split_from > 0 &&
-		row.split_to > 0
-			? [
-					{
-						ticker: row.ticker,
-						date: row.execution_date,
-						splitFrom: row.split_from,
-						splitTo: row.split_to
-					}
-				]
-			: []
-	);
+	return rows.flatMap((row) => {
+		const splitFrom = positive(row.split_from);
+		const splitTo = positive(row.split_to);
+		return typeof row.ticker === 'string' &&
+			typeof row.execution_date === 'string' &&
+			splitFrom !== null &&
+			splitTo !== null
+			? [{ ticker: row.ticker, date: row.execution_date, splitFrom, splitTo }]
+			: [];
+	});
 }
 
 export interface DividendEvent {
 	ticker: string;
+	/** The ex-dividend date. */
+	date: string;
 	cashAmount: number;
 }
 
-/** USD cash dividends whose ex-dividend date is `date`. */
+/** USD cash dividends of every ticker with an ex-dividend date of `date`. */
 export async function fetchDividends(date: string): Promise<DividendEvent[]> {
 	const rows = await paginate('/stocks/v1/dividends', {
 		ex_dividend_date: date,
 		limit: PAGE_LIMIT
 	});
-	return rows.flatMap((row) =>
-		typeof row.ticker === 'string' &&
-		typeof row.cash_amount === 'number' &&
-		row.cash_amount > 0 &&
-		(row.currency === undefined || row.currency === 'USD')
-			? [{ ticker: row.ticker, cashAmount: row.cash_amount }]
-			: []
-	);
+	return rows.flatMap((row) => {
+		const cashAmount = positive(row.cash_amount);
+		return typeof row.ticker === 'string' &&
+			typeof row.ex_dividend_date === 'string' &&
+			cashAmount !== null &&
+			(row.currency === undefined || row.currency === 'USD')
+			? [{ ticker: row.ticker, date: row.ex_dividend_date, cashAmount }]
+			: [];
+	});
 }
 
 export interface ListedTicker {
@@ -213,33 +199,47 @@ export async function fetchTickerList(): Promise<ListedTicker[]> {
 	);
 }
 
-export interface Snapshot {
-	/** Latest traded price available on the account's plan (delayed or real-time). */
-	price: number;
-	previousClose: number | null;
-	updatedAt: string | null;
+export interface CompanyDetails {
+	/** SEC company number. */
+	cik: number | null;
+	/** SEC industry code. */
+	sic: number | null;
+	/** Value of all the company's shares, across share classes. */
+	marketCap: number | null;
 }
 
-/** Snapshots of the given tickers in one request (Starter plan and higher). Unknown tickers are absent. */
-export async function fetchSnapshots(tickers: string[]): Promise<Map<string, Snapshot>> {
-	const body = await getJson(
-		buildUrl('/v2/snapshot/locale/us/markets/stocks/tickers', { tickers: tickers.join(',') })
-	);
-	const snapshots = new Map<string, Snapshot>();
-	for (const t of (body.tickers as Json[] | undefined) ?? []) {
-		if (typeof t.ticker !== 'string') continue;
-		const lastTrade = (t.lastTrade ?? {}) as Json;
-		const minute = (t.min ?? {}) as Json;
-		const day = (t.day ?? {}) as Json;
-		const prevDay = (t.prevDay ?? {}) as Json;
-		const price =
-			positive(lastTrade.p) ?? positive(minute.c) ?? positive(day.c) ?? positive(prevDay.c);
-		if (price === null) continue;
-		snapshots.set(t.ticker, {
-			price,
-			previousClose: positive(prevDay.c),
-			updatedAt: typeof t.updated === 'number' ? new Date(t.updated / 1e6).toISOString() : null
-		});
+/** Size and industry of the company behind a ticker, or null when Massive does not know it. */
+export async function fetchCompany(ticker: string): Promise<CompanyDetails | null> {
+	let body: Json;
+	try {
+		body = await getJson(buildUrl(`/v3/reference/tickers/${encodeURIComponent(ticker)}`));
+	} catch (error) {
+		if (error instanceof MassiveError && error.status === 404) return null;
+		throw error;
 	}
-	return snapshots;
+	const row = (body.results ?? {}) as Json;
+	return {
+		cik: Number(row.cik) || null,
+		sic: Number(row.sic_code) || null,
+		marketCap: positive(row.market_cap)
+	};
+}
+
+export interface MarketClosure {
+	date: string;
+	name: string;
+	/** New York closing time of a shortened session, or null when the exchange is closed. */
+	closesAt: string | null;
+}
+
+/** The holidays and early closes the NYSE has announced for about the next year. */
+export async function fetchMarketClosures(): Promise<MarketClosure[]> {
+	const rows = (await getJson(buildUrl('/v1/marketstatus/upcoming'))) as unknown as Json[];
+	return rows.flatMap((row): MarketClosure[] => {
+		if (row.exchange !== 'NYSE' || typeof row.date !== 'string') return [];
+		const name = typeof row.name === 'string' ? row.name : 'Holiday';
+		if (row.status === 'closed') return [{ date: row.date, name, closesAt: null }];
+		if (row.status !== 'early-close' || typeof row.close !== 'string') return [];
+		return [{ date: row.date, name, closesAt: newYorkTime(new Date(row.close)) }];
+	});
 }

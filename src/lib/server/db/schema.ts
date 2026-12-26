@@ -1,4 +1,5 @@
 import { sql } from 'drizzle-orm';
+import type { RunStep } from '../../runs';
 import {
 	boolean,
 	check,
@@ -6,6 +7,7 @@ import {
 	doublePrecision,
 	index,
 	integer,
+	jsonb,
 	numeric,
 	pgEnum,
 	pgTable,
@@ -26,10 +28,14 @@ const timestamps = {
 		.notNull()
 };
 
+export const cadence = pgEnum('cadence', ['daily', 'weekly', 'monthly']);
+
 export const strategies = pgTable('strategies', {
 	id: serial('id').primaryKey(),
 	slug: text('slug').notNull().unique(),
 	name: text('name').notNull(),
+	/** How often the portfolios that follow the strategy are reviewed. */
+	cadence: cadence('cadence').notNull(),
 	...timestamps
 });
 
@@ -52,7 +58,17 @@ export const portfolios = pgTable('portfolios', {
 	id: serial('id').primaryKey(),
 	slug: text('slug').notNull().unique(),
 	name: text('name').notNull(),
-	description: text('description').notNull().default(''),
+	/** What the owner wants Claude to know beyond the strategy. */
+	notes: text('notes').notNull().default(''),
+	strategyId: integer('strategy_id')
+		.notNull()
+		.references(() => strategies.id, { onDelete: 'restrict' }),
+	/** Claude model that manages the portfolio. */
+	model: text('model').notNull(),
+	/** Dollars that a weight of 100% stands for. */
+	size: integer('size').notNull(),
+	/** Whether scheduled runs happen. */
+	active: boolean('active').notNull().default(true),
 	...timestamps
 });
 
@@ -66,14 +82,8 @@ export const rebalances = pgTable(
 		portfolioId: integer('portfolio_id')
 			.notNull()
 			.references(() => portfolios.id, { onDelete: 'cascade' }),
-		submittedAt: timestamp('submitted_at', { withTimezone: true }).defaultNow().notNull(),
 		effectiveDate: date('effective_date').notNull(),
 		status: rebalanceStatus('status').notNull().default('pending'),
-		rationale: text('rationale').notNull(),
-		/** The strategy text the rebalance was made under. Shown in the web UI only, never over MCP. */
-		strategyVersionId: integer('strategy_version_id').references(() => strategyVersions.id, {
-			onDelete: 'set null'
-		}),
 		executedAt: timestamp('executed_at', { withTimezone: true })
 	},
 	(t) => [
@@ -100,6 +110,61 @@ export const rebalancePositions = pgTable(
 	(t) => [
 		primaryKey({ columns: [t.rebalanceId, t.ticker] }),
 		check('rebalance_positions_shares_positive', sql`${t.shares} > 0`)
+	]
+);
+
+export const runTrigger = pgEnum('run_trigger', ['schedule', 'manual']);
+export const runStatus = pgEnum('run_status', [
+	'queued',
+	'running',
+	'done',
+	'failed',
+	/** Ended by the owner before a decision. */
+	'stopped'
+]);
+export const runDecision = pgEnum('run_decision', ['rebalance', 'keep']);
+
+/** One review of a portfolio by Claude, including its retries. Every rebalance comes from one. */
+export const runs = pgTable(
+	'runs',
+	{
+		id: serial('id').primaryKey(),
+		portfolioId: integer('portfolio_id')
+			.notNull()
+			.references(() => portfolios.id, { onDelete: 'cascade' }),
+		trigger: runTrigger('trigger').notNull(),
+		status: runStatus('status').notNull().default('queued'),
+		/** The latest session with closing prices when the run last started. */
+		session: date('session'),
+		attempts: integer('attempts').notNull().default(0),
+		/** Earliest start of the next attempt while queued. */
+		notBefore: timestamp('not_before', { withTimezone: true }).defaultNow().notNull(),
+		model: text('model').notNull(),
+		/** The strategy text the review followed. */
+		strategyVersionId: integer('strategy_version_id').references(() => strategyVersions.id, {
+			onDelete: 'set null'
+		}),
+		decision: runDecision('decision'),
+		/** Why Claude traded, or why it did not. */
+		rationale: text('rationale'),
+		/** Null after a trade if its orders were cancelled or replaced before they filled. */
+		rebalanceId: integer('rebalance_id').references(() => rebalances.id, { onDelete: 'set null' }),
+		/** Why the latest attempt failed; kept while the run waits for the next one. */
+		error: text('error'),
+		/** What Claude was given and what it did in the latest attempt. */
+		prompt: text('prompt'),
+		steps: jsonb('steps').$type<RunStep[]>().notNull().default([]),
+		/** What all attempts together cost at API prices. */
+		costUsd: doublePrecision('cost_usd').notNull().default(0),
+		createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+		startedAt: timestamp('started_at', { withTimezone: true }),
+		finishedAt: timestamp('finished_at', { withTimezone: true })
+	},
+	(t) => [
+		index('runs_portfolio_idx').on(t.portfolioId, t.id),
+		uniqueIndex('runs_one_open_idx')
+			.on(t.portfolioId)
+			.where(sql`${t.status} in ('queued', 'running')`)
 	]
 );
 
@@ -132,8 +197,18 @@ export const corporateActions = pgTable(
 /** Trading sessions whose market-wide closes and corporate actions have been fetched. */
 export const marketSessions = pgTable('market_sessions', {
 	date: date('date').primaryKey(),
-	hadData: boolean('had_data').notNull(),
 	fetchedAt: timestamp('fetched_at', { withTimezone: true }).defaultNow().notNull()
+});
+
+/**
+ * Weekdays on which the exchange is closed or closes early: announced ones from Massive, and
+ * unannounced ones once a session has had no prices for long enough.
+ */
+export const marketClosures = pgTable('market_closures', {
+	date: date('date').primaryKey(),
+	name: text('name').notNull(),
+	/** New York closing time of a shortened session; null when the exchange is closed. */
+	closesAt: text('closes_at')
 });
 
 /** Active U.S.-listed stocks and ETFs, mirrored from Massive once per trading day. */
@@ -162,15 +237,21 @@ export const dailyBars = pgTable(
 	(t) => [primaryKey({ columns: [t.ticker, t.date] }), index('daily_bars_date_idx').on(t.date)]
 );
 
-export const massivePlan = pgEnum('massive_plan', ['basic', 'starter']);
-
-/** App-wide settings; a single row. */
-export const appSettings = pgTable(
-	'app_settings',
-	{
-		id: integer('id').primaryKey().default(1),
-		massivePlan: massivePlan('massive_plan').notNull().default('basic'),
-		...timestamps
-	},
-	(t) => [check('app_settings_single_row', sql`${t.id} = 1`)]
-);
+/** Size, industry, and latest annual results of the most traded U.S. companies, by ticker. */
+export const companies = pgTable('companies', {
+	ticker: text('ticker').primaryKey(),
+	/** SEC company number; the share classes of a company have the same one. */
+	cik: integer('cik'),
+	/** SEC industry code. */
+	sic: integer('sic'),
+	/** Value of the whole company at the close of `pricedOn`; later closes scale it. */
+	marketCap: doublePrecision('market_cap'),
+	pricedOn: date('priced_on').notNull(),
+	/** Last day of the latest fiscal year with published results. */
+	yearEnd: date('year_end'),
+	/** Profit of that year and shareholders' equity at its end, in dollars. */
+	netIncome: doublePrecision('net_income'),
+	equity: doublePrecision('equity'),
+	/** When the row is due to be fetched again. */
+	refreshAfter: timestamp('refresh_after', { withTimezone: true }).notNull()
+});

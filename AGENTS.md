@@ -16,6 +16,7 @@ pnpm drizzle-kit migrate     # Execute migrations
 ```
 
 - Always generate and run migrations through Drizzle Kit. Keep schema files and migrations aligned with the project config.
+- The unit tests cover only pure functions. Run a changed query or a changed tool of Claude's once against the local database: neither they nor the type check notice an SQL error.
 
 ## Tooling
 
@@ -33,10 +34,8 @@ pnpm drizzle-kit migrate     # Execute migrations
 - **Icons**: `@lucide/svelte`
 - **Theme**: `mode-watcher`
 - **Database**: Drizzle with PostgreSQL
-- **Auth**: Better Auth with `genericOAuth` (Pocket ID sign-in) and `jwt` + `@better-auth/mcp` +
-  `@better-auth/cimd` (OAuth 2.1 authorization server for MCP clients)
-- **MCP**: `@modelcontextprotocol/server` v2 `createMcpHandler` at `/mcp` (2026-07-28 plus stateless
-  2025 fallback), behind `requireMcpAuth`
+- **Auth**: Better Auth with `genericOAuth` (Pocket ID sign-in)
+- **Agent**: Claude Agent SDK, which starts Claude Code as a child process of the app
 - **Charts**: LayerChart through the shadcn-svelte `chart` component
 - **Forms**: Superforms and Zod
 - **Testing**: Vitest (node environment only)
@@ -49,36 +48,37 @@ Do not use frameworks or libraries just because they are installed. Keep optiona
   reads, and the same inputs always give identical output. Nothing stores NAVs; every read
   recomputes them from executed rebalances, cached unadjusted closes, and corporate actions.
   Performance has no cash: daily P&L divided by the previous close's gross exposure, compounded.
-- `src/lib/server/market/calendar.ts` is the NYSE calendar (holidays, 13:00 early closes).
-  A submission fills at the first close strictly after it arrives (`effectiveDateFor`).
-- `src/lib/server/services/` holds all business rules. MCP tools (`src/lib/server/mcp/tools.ts`)
-  and form actions are thin callers. Throw `ServiceError` for messages safe to show users and AIs.
+- `src/lib/server/market/calendar.ts` is the NYSE calendar: the regular rules, corrected by
+  `market_closures`, which holds what the exchange announces and weekdays that turned out to have no
+  prices. A submission fills at the first close strictly after it arrives (`effectiveDateFor`).
+- `src/lib/server/services/` holds all business rules. Claude's tools
+  (`src/lib/server/agent/tools.ts`) and form actions are thin callers. Throw `ServiceError` for
+  messages safe to show users and Claude.
 - Rebalances are unique per portfolio and effective date. A new submission replaces the pending
   one for the same close; a pending rebalance whose close has passed stays until prices arrive.
+- `src/lib/server/jobs/worker.ts` does all background work: it refreshes market data and runs the
+  reviews that are due. `hooks.server.ts` starts it after running migrations. During a deployment
+  two instances run side by side, so only the one that holds a PostgreSQL advisory lock works.
 - `src/lib/server/jobs/refresh.ts` fetches market-wide grouped bars, splits, and dividends
-  from Massive, one session at a time and in order, marks pending rebalances executed, and mirrors
-  the listed-ticker list into `tickers` once per trading day. `hooks.server.ts` starts it after
-  running migrations.
+  from Massive, one session at a time and in order, marks pending rebalances executed, mirrors the
+  listed-ticker list into `tickers` once per trading day, and keeps `companies` (size, industry, and
+  annual results of the 1,000 most traded companies, the latter from the SEC).
+- `runs` holds one row per review, including its retries. `src/lib/server/jobs/runs.ts` queues and
+  executes them, one at a time. `src/lib/server/agent/claude.ts` gives Claude its own environment and
+  no built-in tools except web search and fetch: never pass it `process.env`. A new tool in
+  `tools.ts` also needs its line in `describeStep`, which the review page shows.
 - `daily_bars` keeps 260 sessions of split-adjusted daily bars for every U.S. ticker. A new
   session rescales earlier bars for its splits; the refresh backfills missing sessions newest
-  first, unadjusted and rescaled locally, up to 30 per run. `get_prices`, `get_price_history`, and
-  `screen_movers` read it; the calculations are pure functions in `src/lib/server/market/history.ts`.
-- The Massive plan (`basic` or `starter`) is a Settings value (`services/settings.ts`). On Basic,
-  `massive/client.ts` paces all requests to 5 per minute, and no request path calls Massive:
-  `get_prices` reads `daily_bars` and ticker validation reads `tickers`. Starter adds one
-  snapshot request per `get_prices` call. MCP instructions and tool descriptions depend on the plan.
-- `auth` is created by `initAuth()` in the server `init` hook after migrations (plugins seed
-  OAuth tables and fetch Pocket ID discovery on creation); never construct it at import time.
+  first, unadjusted and rescaled locally. The calculations on it are pure functions in
+  `src/lib/server/market/` (`history.ts`, `ranking.ts`, `falls.ts`).
+- The free Massive plan allows five requests a minute. `massive/client.ts` slows down once it is
+  refused, so requests can wait for minutes: only background jobs may call Massive, never a page or
+  a tool of Claude's.
+- `auth` is created by `initAuth()` in the server `init` hook after migrations, because it fetches
+  Pocket ID discovery on creation; never construct it at import time.
 - Better Auth tables live in `src/lib/server/db/auth-schema.ts`, generated with `npx auth generate`.
 - Strategy text lives in `strategy_versions`; every text change adds the next version, and
-  `rebalances.strategy_version_id` records the version a rebalance was made under. Versions are
-  web-UI only: MCP output and descriptions must never expose them (`strategyRefOut` in `tools.ts`).
-- MCP tool scopes live in `src/lib/server/mcp/scopes.ts`. A token sees only the tools its
-  scopes allow, and `/mcp` answers other tool calls with a `403` `insufficient_scope` challenge.
-  New tools must be added to `TOOL_SCOPES`.
-- SvelteKit's global CSRF check is replaced by `src/lib/server/csrf.ts` (same rule, minus
-  `/api/auth/*`) because OAuth token requests are cross-origin form posts.
-- `/.well-known/*` is routed to Better Auth in `hooks.server.ts` for OAuth discovery.
+  `runs.strategy_version_id` records the version a review followed.
 - The interface uses the `design-system` skill. `src/routes/theme.css` is a copy from it: never edit
   it here. The accent is `data-accent` on `<html>`, in `src/app.html`. Do not define other accents.
 

@@ -1,13 +1,11 @@
-import { and, asc, desc, eq, max, or, sql } from 'drizzle-orm';
-import { slugify } from '#lib/schemas.js';
+import { and, asc, desc, eq, max, sql } from 'drizzle-orm';
+import type { StrategyInput } from '#lib/schemas.js';
 import { db } from '../db';
-import { strategies, strategyVersions } from '../db/schema';
+import { portfolios, strategies, strategyVersions } from '../db/schema';
 import { ServiceError } from './errors';
+import { uniqueSlug } from './slugs';
 
-/**
- * A strategy with the text of one version, the latest unless asked otherwise. Versions are shown in
- * the web UI only; MCP tools must not expose them.
- */
+/** A strategy with the text of one version, the latest unless asked otherwise. */
 export type Strategy = typeof strategies.$inferSelect & {
 	/** Id of the strategy_versions row. */
 	versionId: number;
@@ -16,12 +14,6 @@ export type Strategy = typeof strategies.$inferSelect & {
 	content: string;
 	versionCreatedAt: Date;
 };
-
-export interface StrategyInput {
-	name: string;
-	slug: string;
-	content: string;
-}
 
 export interface StrategyVersionSummary {
 	version: number;
@@ -79,23 +71,22 @@ export async function listStrategies(): Promise<Strategy[]> {
 	return (await selectWithVersion().orderBy(asc(strategies.name))).map(toStrategy);
 }
 
-/** Finds a strategy by slug or, failing that, by exact case-insensitive name. */
-export async function findStrategy(ref: string, version?: number): Promise<Strategy | null> {
-	const slug = ref.trim().toLowerCase();
-	const rows = await selectWithVersion(version).where(
-		or(eq(strategies.slug, slug), sql`lower(${strategies.name}) = lower(${ref.trim()})`)
-	);
-	const row = rows.find((r) => r.strategy.slug === slug) ?? rows[0];
-	return row ? toStrategy(row) : null;
+export async function getStrategy(slug: string, version?: number): Promise<Strategy> {
+	const [row] = await selectWithVersion(version).where(eq(strategies.slug, slug));
+	if (!row) {
+		throw new ServiceError(
+			`This strategy${version === undefined ? '' : ' version'} does not exist.`,
+			404
+		);
+	}
+	return toStrategy(row);
 }
 
-export async function getStrategy(ref: string, version?: number): Promise<Strategy> {
-	const strategy = await findStrategy(ref, version);
-	if (strategy) return strategy;
-	if (version !== undefined && (await findStrategy(ref))) {
-		throw new ServiceError(`Strategy "${ref}" has no version ${version}.`, 404);
-	}
-	throw new ServiceError(`Strategy "${ref}" does not exist.`, 404);
+/** The current text of a portfolio's strategy. */
+export async function getStrategyById(id: number): Promise<Strategy> {
+	const [row] = await selectWithVersion().where(eq(strategies.id, id));
+	if (!row) throw new ServiceError('This strategy does not exist.', 404);
+	return toStrategy(row);
 }
 
 /** Every version of a strategy, newest first. */
@@ -111,63 +102,56 @@ export async function listVersions(strategyId: number): Promise<StrategyVersionS
 		.orderBy(desc(strategyVersions.version));
 }
 
-function resolveSlug(input: StrategyInput): string {
-	const slug = input.slug || slugify(input.name);
-	if (!slug) throw new ServiceError('Choose a slug with at least one letter or number.');
-	return slug;
+async function slugFor(name: string): Promise<string> {
+	const taken = await db.select({ slug: strategies.slug }).from(strategies);
+	return uniqueSlug(
+		name,
+		taken.map((s) => s.slug)
+	);
 }
 
-async function assertSlugFree(slug: string, exceptId?: number): Promise<void> {
-	const [existing] = await db.select().from(strategies).where(eq(strategies.slug, slug));
-	if (existing && existing.id !== exceptId) {
-		throw new ServiceError(`A strategy with the slug "${slug}" already exists.`, 409);
-	}
-}
-
-export async function createStrategy(input: StrategyInput): Promise<Strategy> {
-	const slug = resolveSlug(input);
-	await assertSlugFree(slug);
+export async function createStrategy({ content, ...input }: StrategyInput): Promise<Strategy> {
+	const slug = await slugFor(input.name);
 	await db.transaction(async (tx) => {
 		const [created] = await tx
 			.insert(strategies)
-			.values({ name: input.name, slug })
+			.values({ ...input, slug })
 			.returning({ id: strategies.id });
-		await tx
-			.insert(strategyVersions)
-			.values({ strategyId: created.id, version: 1, content: input.content });
+		await tx.insert(strategyVersions).values({ strategyId: created.id, version: 1, content });
 	});
 	return getStrategy(slug);
 }
 
-/** Renames a strategy and, when its text changed, saves the text as the next version. */
-export async function updateStrategy(id: number, input: StrategyInput): Promise<Strategy> {
-	const slug = resolveSlug(input);
-	await assertSlugFree(slug, id);
+/** Saves a strategy: a changed text as its next version, and a new name with a new address. */
+export async function updateStrategy(
+	strategy: Strategy,
+	{ content, ...input }: StrategyInput
+): Promise<Strategy> {
+	const slug = input.name === strategy.name ? strategy.slug : await slugFor(input.name);
 	await db.transaction(async (tx) => {
-		await tx.execute(sql`select pg_advisory_xact_lock(2, ${id})`);
-		const [updated] = await tx
+		await tx
 			.update(strategies)
-			.set({ name: input.name, slug })
-			.where(eq(strategies.id, id))
-			.returning({ id: strategies.id });
-		if (!updated) throw new ServiceError('Strategy not found.', 404);
-		const [latest] = await tx
-			.select()
-			.from(strategyVersions)
-			.where(eq(strategyVersions.strategyId, id))
-			.orderBy(desc(strategyVersions.version))
-			.limit(1);
-		if (latest?.content !== input.content) {
-			await tx.insert(strategyVersions).values({
-				strategyId: id,
-				version: (latest?.version ?? 0) + 1,
-				content: input.content
-			});
+			.set({ ...input, slug })
+			.where(eq(strategies.id, strategy.id));
+		if (content !== strategy.content) {
+			await tx
+				.insert(strategyVersions)
+				.values({ strategyId: strategy.id, version: strategy.latestVersion + 1, content });
 		}
 	});
 	return getStrategy(slug);
 }
 
 export async function deleteStrategy(id: number): Promise<void> {
+	const users = await db
+		.select({ name: portfolios.name })
+		.from(portfolios)
+		.where(eq(portfolios.strategyId, id));
+	if (users.length) {
+		throw new ServiceError(
+			`Still used by ${users.map((p) => p.name).join(', ')}. Give them another strategy first.`,
+			409
+		);
+	}
 	await db.delete(strategies).where(eq(strategies.id, id));
 }

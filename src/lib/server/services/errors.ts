@@ -1,4 +1,4 @@
-/** A failure whose message is safe and useful to show to the user or the AI client. */
+/** A failure whose message is safe and useful to show to the user or to Claude. */
 export class ServiceError extends Error {
 	constructor(
 		message: string,

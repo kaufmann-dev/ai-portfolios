@@ -2,11 +2,8 @@
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
-	import SearchX from '@lucide/svelte/icons/search-x';
-	import ShieldX from '@lucide/svelte/icons/shield-x';
-	import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
-	import { buttonVariants } from '#lib/components/ui/button/index.js';
-	import * as Empty from '#lib/components/ui/empty/index.js';
+	import Logo from '#lib/components/logo.svelte';
+	import { Button } from '#lib/components/ui/button/index.js';
 
 	// SvelteKit's generic messages ("Not Found", "Internal Error", ...) add nothing to the title.
 	const detail = $derived.by(() => {
@@ -18,25 +15,16 @@
 	const content = $derived.by(() => {
 		if (page.status === 404)
 			return {
-				icon: SearchX,
 				title: 'Page not found',
 				description:
 					detail ?? "This page doesn't exist. It may have been moved, or the address has a typo."
 			};
-		if (page.status === 403)
-			return {
-				icon: ShieldX,
-				title: 'Access denied',
-				description: detail ?? "You don't have permission to view this page."
-			};
 		if (page.status < 500)
 			return {
-				icon: TriangleAlert,
 				title: 'Request could not be completed',
 				description: detail ?? 'The request was invalid.'
 			};
 		return {
-			icon: TriangleAlert,
 			title: 'Something went wrong',
 			description: 'An unexpected error occurred. Try again in a moment.'
 		};
@@ -47,27 +35,17 @@
 	<title>{content.title} · AI Portfolios</title>
 </svelte:head>
 
-<Empty.Root class="min-h-[60vh]">
-	<Empty.Header>
-		<Empty.Media variant="icon"><content.icon /></Empty.Media>
-		<Empty.Title>{content.title}</Empty.Title>
-		<Empty.Description>{content.description}</Empty.Description>
-	</Empty.Header>
-	<Empty.Content>
-		<div class="flex flex-wrap justify-center gap-2">
-			{#if page.status >= 500}
-				<button type="button" class={buttonVariants()} onclick={() => location.reload()}>
-					<RotateCcw />
-					Try again
-				</button>
-			{/if}
-			<a
-				href={resolve('/')}
-				class={buttonVariants({ variant: page.status >= 500 ? 'secondary' : 'default' })}
-			>
-				Back to portfolios
-			</a>
-		</div>
-		<p class="text-xs text-muted-foreground">Error {page.status}</p>
-	</Empty.Content>
-</Empty.Root>
+<div class="mx-auto flex min-h-[70svh] w-full max-w-80 flex-col justify-center">
+	<Logo class="mb-6 size-10" />
+	<h1 class="text-2xl font-semibold">{content.title}</h1>
+	<p class="mt-2 text-sm text-muted-foreground">{content.description}</p>
+	<div class="mt-6 flex flex-col gap-2">
+		{#if page.status >= 500}
+			<Button onclick={() => location.reload()}><RotateCcw />Try again</Button>
+		{/if}
+		<Button href={resolve('/')} variant={page.status >= 500 ? 'secondary' : 'default'}>
+			Back to portfolios
+		</Button>
+	</div>
+	<p class="mt-6 text-xs text-muted-foreground">Error {page.status}</p>
+</div>

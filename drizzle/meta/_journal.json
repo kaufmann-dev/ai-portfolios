@@ -64,6 +64,13 @@
       "when": 1798323178459,
       "tag": "0008_remove_old_portfolios",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798323184138,
+      "tag": "0009_reviews",
+      "breakpoints": true
     }
   ]
 }

@@ -1,93 +1,60 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import Briefcase from '@lucide/svelte/icons/briefcase';
-	import NewPortfolioDialog from '#lib/components/new-portfolio-dialog.svelte';
-	import SignedValue from '#lib/components/signed-value.svelte';
-	import { Badge } from '#lib/components/ui/badge/index.js';
+	import Plus from '@lucide/svelte/icons/plus';
+	import LiveRefresh from '#lib/components/live-refresh.svelte';
+	import PortfolioCard from '#lib/components/portfolio/portfolio-card.svelte';
+	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Empty from '#lib/components/ui/empty/index.js';
-	import * as Table from '#lib/components/ui/table/index.js';
-	import { formatDate, formatMoney } from '#lib/format.js';
+	import { formatNumber } from '#lib/format.js';
 
 	let { data } = $props();
+	const progress = $derived(data.loading);
 </script>
 
 <svelte:head><title>Portfolios · AI Portfolios</title></svelte:head>
 
-<div class="flex flex-col gap-6">
-	<div class="flex flex-wrap items-center justify-between gap-4">
-		<h1 class="text-2xl font-semibold">Portfolios</h1>
-		{#if data.summaries.length}
-			<NewPortfolioDialog data={data.form} />
+{#if data.portfolios.some((p) => p.state.kind === 'running' || p.state.kind === 'waiting')}
+	<LiveRefresh seconds={15} />
+{/if}
+
+<div class="flex flex-col gap-3">
+	<div class="flex flex-wrap items-center justify-between gap-3">
+		<h1 class="text-xl font-semibold">Portfolios</h1>
+		{#if data.portfolios.length}
+			<Button href={resolve('/portfolios/new')}><Plus />New portfolio</Button>
 		{/if}
 	</div>
 
-	{#if data.summaries.length === 0}
-		<Empty.Root class="border">
+	{#if !data.connected || progress || data.priceError}
+		<p class="rounded-lg bg-warning-tag px-4 py-3 text-sm text-warning-tag-foreground">
+			{#if progress}
+				Reviews start when the market data has loaded: {formatNumber(progress.sessions)} of
+				{formatNumber(progress.sessionsNeeded)} trading days and
+				{formatNumber(progress.companies)} of {formatNumber(progress.companiesTracked)} companies so far.
+			{:else if data.priceError}
+				The closing prices could not be updated. {data.priceError}
+			{:else}
+				Claude is not connected, so no portfolio is reviewed.
+			{/if}
+			<a href={resolve('/status')} class="font-medium underline underline-offset-4">Open status</a>
+		</p>
+	{/if}
+
+	{#if data.portfolios.length}
+		<ul class="grid gap-3 md:grid-cols-2">
+			{#each data.portfolios as portfolio (portfolio.slug)}
+				<li><PortfolioCard {portfolio} /></li>
+			{/each}
+		</ul>
+	{:else}
+		<Empty.Root class="py-16">
 			<Empty.Header>
-				<Empty.Media variant="icon"><Briefcase /></Empty.Media>
 				<Empty.Title>No portfolios yet</Empty.Title>
 				<Empty.Description>
-					Create one here, or let your AI create it with the MCP tool
-					<code>create_portfolio</code>.
+					Choose a strategy and an amount. Claude builds the portfolio and reviews it from then on.
 				</Empty.Description>
 			</Empty.Header>
-			<Empty.Content>
-				<NewPortfolioDialog data={data.form} />
-			</Empty.Content>
+			<Button href={resolve('/portfolios/new')}><Plus />New portfolio</Button>
 		</Empty.Root>
-	{:else}
-		<Table.Root>
-			<Table.Header>
-				<Table.Row>
-					<Table.Head>Portfolio</Table.Head>
-					<Table.Head class="text-right">Total return</Table.Head>
-					<Table.Head class="text-right">Last day</Table.Head>
-					<Table.Head class="text-right">P&amp;L</Table.Head>
-					<Table.Head class="text-right">Gross exposure</Table.Head>
-					<Table.Head class="text-right">Positions</Table.Head>
-					<Table.Head>Status</Table.Head>
-				</Table.Row>
-			</Table.Header>
-			<Table.Body>
-				{#each data.summaries as summary (summary.portfolio.id)}
-					{@const open = summary.pending.find((p) => p.state === 'open')}
-					{@const awaiting = summary.pending.some((p) => p.state === 'awaiting_prices')}
-					<Table.Row>
-						<Table.Cell class="max-w-64">
-							<a
-								href={resolve('/portfolios/[slug]', { slug: summary.portfolio.slug })}
-								class="block truncate font-medium hover:underline"
-							>
-								{summary.portfolio.name}
-							</a>
-						</Table.Cell>
-						<Table.Cell class="text-right">
-							<SignedValue value={summary.metrics.totalReturn} />
-						</Table.Cell>
-						<Table.Cell class="text-right">
-							<SignedValue value={summary.metrics.lastDayReturn} />
-						</Table.Cell>
-						<Table.Cell class="text-right">
-							<SignedValue value={summary.metrics.cumPnl} kind="money" />
-						</Table.Cell>
-						<Table.Cell class="text-right tabular-nums">
-							{formatMoney(summary.metrics.grossExposure)}
-						</Table.Cell>
-						<Table.Cell class="text-right tabular-nums">{summary.positions}</Table.Cell>
-						<Table.Cell>
-							{#if open}
-								<Badge variant="secondary" class="border-warning text-warning">
-									Orders due {formatDate(open.effectiveDate)}
-								</Badge>
-							{:else if awaiting}
-								<Badge variant="secondary">Awaiting closing prices</Badge>
-							{:else if summary.metrics.asOf === null}
-								<span class="text-muted-foreground">Not allocated</span>
-							{/if}
-						</Table.Cell>
-					</Table.Row>
-				{/each}
-			</Table.Body>
-		</Table.Root>
 	{/if}
 </div>

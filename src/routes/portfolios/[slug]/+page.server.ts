@@ -1,72 +1,100 @@
-import { error, fail, redirect } from '@sveltejs/kit';
-import { superValidate } from 'sveltekit-superforms';
-import { zod4 } from 'sveltekit-superforms/adapters';
-import { portfolioSchema } from '#lib/schemas.js';
-import { failMessage, failWithServiceError } from '#lib/server/forms.js';
-import { ServiceError } from '#lib/server/services/errors.js';
+import type { ReviewEntry } from '#lib/components/portfolio/review-list.svelte';
+import { formatDay, summarizeOrders } from '#lib/format.js';
+import { modelName } from '#lib/models.js';
+import { wake } from '#lib/server/jobs/worker.js';
+import { failMessage, orErrorPage } from '#lib/server/responses.js';
 import {
 	cancelPendingRebalance,
-	deletePortfolio,
 	getPortfolio,
-	getPortfolioView,
-	resetPortfolio,
-	updatePortfolio
+	viewPortfolio,
+	type PortfolioView
 } from '#lib/server/services/portfolios.js';
+import { listRuns, requestRun, reviewStates, type RunSummary } from '#lib/server/services/runs.js';
+import { getStrategyById } from '#lib/server/services/strategies.js';
 import type { Actions, PageServerLoad } from './$types';
 
-async function portfolioOr404(slug: string) {
-	try {
-		return await getPortfolio(slug);
-	} catch (e) {
-		if (e instanceof ServiceError && e.status === 404) error(404, 'Portfolio not found');
-		throw e;
+/** A review in one line: what it traded, or why it did not. */
+function toEntry(run: RunSummary, view: PortfolioView): ReviewEntry {
+	const entry = (text: string, badge: ReviewEntry['badge'] = null): ReviewEntry => ({
+		id: run.id,
+		at: run.startedAt ?? run.createdAt,
+		text,
+		badge
+	});
+	switch (run.status) {
+		case 'running':
+			return entry('Claude is reviewing the portfolio', { label: 'Running', variant: 'info' });
+		case 'queued':
+			return entry(run.error ?? 'Not started yet', { label: 'Waiting', variant: 'warning' });
+		case 'failed':
+			return entry(run.error ?? '', { label: 'Failed', variant: 'destructive' });
+		case 'stopped':
+			return entry('Ended before a decision', { label: 'Stopped', variant: 'secondary' });
 	}
+	const [firstSentence] = (run.rationale ?? '').split(/(?<=[.!?])\s/);
+	if (run.decision === 'keep') return entry(`No change. ${firstSentence}`);
+	const filled = view.history.find((r) => r.id === run.rebalanceId);
+	if (filled) return entry(summarizeOrders(filled.orders, true) || 'Kept every position');
+	const pending = view.pending.find((r) => r.id === run.rebalanceId);
+	return pending
+		? entry(summarizeOrders(pending.orders, false) || 'Keeps every position', {
+				label: `Fills ${formatDay(pending.effectiveDate)}`,
+				variant: 'warning'
+			})
+		: entry('Orders cancelled or replaced before they filled');
 }
 
 export const load: PageServerLoad = async ({ params }) => {
-	const portfolio = await portfolioOr404(params.slug);
-	if (portfolio.slug !== params.slug) redirect(308, `/portfolios/${portfolio.slug}`);
-	const view = await getPortfolioView(portfolio.slug);
-	const form = await superValidate(
-		{ name: portfolio.name, slug: portfolio.slug, description: portfolio.description },
-		zod4(portfolioSchema)
-	);
-	return { view, form };
+	const portfolio = await orErrorPage(getPortfolio(params.slug));
+	const [view, runs, stateOf, strategy] = await Promise.all([
+		viewPortfolio(portfolio),
+		listRuns(portfolio.id),
+		reviewStates(),
+		getStrategyById(portfolio.strategyId)
+	]);
+	const { metrics, benchmark, holdings, closed, unpriced, names } = view;
+	return {
+		portfolio: {
+			slug: portfolio.slug,
+			name: portfolio.name,
+			model: modelName(portfolio.model),
+			size: portfolio.size,
+			notes: portfolio.notes
+		},
+		strategy: { slug: strategy.slug, name: strategy.name, cadence: strategy.cadence },
+		state: stateOf(portfolio.id),
+		failure: runs[0]?.status === 'failed' ? { id: runs[0].id, error: runs[0].error } : null,
+		metrics,
+		benchmark,
+		series: view.series.map(({ date, index }) => ({ date, index })),
+		holdings,
+		closed,
+		unpriced,
+		names,
+		pending: view.pending.map((p) => ({
+			...p,
+			reviewId: runs.find((r) => r.rebalanceId === p.id)?.id ?? null
+		})),
+		reviews: runs.map((run) => toEntry(run, view))
+	};
 };
 
 export const actions: Actions = {
-	update: async ({ request, params }) => {
-		const portfolio = await portfolioOr404(params.slug);
-		const form = await superValidate(request, zod4(portfolioSchema));
-		if (!form.valid) return fail(400, { form });
-		let slug: string;
+	review: async ({ params }) => {
 		try {
-			slug = (await updatePortfolio(portfolio.id, form.data)).slug;
+			await requestRun(await getPortfolio(params.slug));
 		} catch (e) {
-			return failWithServiceError(form, e);
+			return failMessage(e);
 		}
-		if (slug !== params.slug) redirect(303, `/portfolios/${slug}`);
-		return { form };
-	},
-	reset: async ({ params }) => {
-		const portfolio = await portfolioOr404(params.slug);
-		await resetPortfolio(portfolio.id);
-		return { reset: true };
-	},
-	delete: async ({ params }) => {
-		const portfolio = await portfolioOr404(params.slug);
-		await deletePortfolio(portfolio.id);
-		redirect(303, '/');
+		void wake();
 	},
 	cancel: async ({ request, params }) => {
-		const portfolio = await portfolioOr404(params.slug);
 		const rebalanceId = Number((await request.formData()).get('rebalanceId'));
-		if (!Number.isInteger(rebalanceId)) return fail(400, { message: 'Missing rebalance.' });
 		try {
+			const portfolio = await getPortfolio(params.slug);
 			await cancelPendingRebalance(portfolio.id, rebalanceId);
 		} catch (e) {
 			return failMessage(e);
 		}
-		return { cancelled: true };
 	}
 };

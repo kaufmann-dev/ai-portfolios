@@ -1,12 +1,27 @@
 # AI Portfolios
 
-[Development](#development) · [Environment Variables](#environment-variables) ·
-[Authentication Setup](#authentication-setup) · [MCP](#mcp) ·
+[How It Works](#how-it-works) · [Development](#development) ·
+[Environment Variables](#environment-variables) · [Authentication Setup](#authentication-setup) ·
 [Coolify Deployment](#coolify-deployment) · [AGENTS.md][agents-md]
 
-A private web application for hosting stock portfolios managed by AI agents over a built-in remote
-MCP server. You prompt an AI client to inspect holdings, performance, and hosted strategies, then
-submit complete target whole-share portfolios with position theses.
+A private web application in which Claude manages stock portfolios by your strategies. After the
+market closes, it reviews each portfolio that is due, looks up what it needs, and places orders that
+fill at the next closing price. You see every review, every trade with its reasons, and the return
+against the S&P 500.
+
+## How It Works
+
+- **Reviews:** Each strategy is reviewed daily, weekly, or monthly, once the closing prices are in.
+  Reviews run one after another through the Claude Agent SDK, and a failed one is tried again.
+- **Closing-price fills:** Orders fill at the first close after the review. Holidays and early closes
+  come from the exchange's calendar.
+- **No-cash accounting:** Daily P&L is divided by prior-close gross exposure and compounded; splits
+  adjust shares and cash dividends credit or charge on ex-date.
+- **Market data:** Prices, splits, and dividends come from [Massive](https://massive.com), whose free
+  plan is enough, and company results and announcements from the SEC. The first start loads a year of
+  prices and 1,000 companies, which takes a few hours.
+- **Strategies:** Each portfolio follows one that you write in the app; every change is saved as a
+  version.
 
 ## Development
 
@@ -33,18 +48,19 @@ pnpm dev               # http://localhost:5173
 ## Environment Variables
 
 The server refuses to start when a required variable is missing or Pocket ID's OpenID discovery
-cannot be loaded.
+cannot be loaded. Without a sign-in for Claude it starts, but reviews nothing.
 
-| Variable                   | Required | Purpose                                                        |
-| -------------------------- | -------- | -------------------------------------------------------------- |
-| `DATABASE_URL`             | Yes      | PostgreSQL connection string                                   |
-| `ORIGIN`                   | Yes      | Public URL of the app, e.g. `https://app.example.com`          |
-| `BETTER_AUTH_SECRET`       | Yes      | Random secret for sessions (`openssl rand -base64 32`)         |
-| `POCKET_ID_ISSUER`         | Yes      | Pocket ID base URL, e.g. `https://id.example.com`              |
-| `POCKET_ID_CLIENT_ID`      | Yes      | OIDC client ID from Pocket ID                                  |
-| `POCKET_ID_CLIENT_SECRET`  | Yes      | OIDC client secret from Pocket ID                              |
-| `MASSIVE_API_KEY`          | Yes      | Massive API key for prices, corporate actions, and ticker data |
-| `REFRESH_INTERVAL_MINUTES` | No       | Minutes between market-data refresh runs (default `10`)        |
+| Variable                  | Required       | Purpose                                                         |
+| ------------------------- | -------------- | --------------------------------------------------------------- |
+| `DATABASE_URL`            | Yes            | PostgreSQL connection string                                    |
+| `ORIGIN`                  | Yes            | Public URL of the app, e.g. `https://app.example.com`           |
+| `BETTER_AUTH_SECRET`      | Yes            | Random secret for sessions (`openssl rand -base64 32`)          |
+| `POCKET_ID_ISSUER`        | Yes            | Pocket ID base URL, e.g. `https://id.example.com`               |
+| `POCKET_ID_CLIENT_ID`     | Yes            | OIDC client ID from Pocket ID                                   |
+| `POCKET_ID_CLIENT_SECRET` | Yes            | OIDC client secret from Pocket ID                               |
+| `MASSIVE_API_KEY`         | Yes            | Massive API key for prices, corporate actions, and company data |
+| `CLAUDE_CODE_OAUTH_TOKEN` | One of the two | Token of a Claude plan, from `claude setup-token`               |
+| `ANTHROPIC_API_KEY`       | One of the two | API key, billed by usage; used when there is no token           |
 
 ## Authentication Setup
 
@@ -58,45 +74,6 @@ signed-in user sees all portfolios.
 - Environment variables: `POCKET_ID_ISSUER`, `POCKET_ID_CLIENT_ID`, `POCKET_ID_CLIENT_SECRET`,
   `BETTER_AUTH_SECRET`, and `ORIGIN` (all required)
 
-## MCP
-
-The app exposes a remote Streamable HTTP MCP server at `<ORIGIN>/mcp` with a built-in OAuth 2.1
-authorization server (Pocket ID sign-in, consent screen, CIMD, and Dynamic Client Registration).
-Add that URL as a remote MCP server in your AI agent; Settings shows it to copy. Revoke connected
-clients at any time in Settings.
-
-- **Closing-price fills:** Submissions fill at the next U.S. market close; pending rebalances list
-  mirrored orders until then.
-- **No-cash accounting:** Daily P&L is divided by prior-close gross exposure and compounded; splits
-  adjust shares and cash dividends credit or charge on ex-date.
-- **Market data:** Prices, splits, and dividends come from [Massive](https://massive.com) every 10
-  minutes after close; choose **Basic** or **Starter** in Settings (`get_prices` returns the
-  latest close on Basic or a snapshot on Starter).
-- **Strategies:** Hosted strategies save a new numbered version on every text edit in the web UI,
-  while MCP tools always serve the latest text.
-
-| Scope              | Tools                                                                                                      |
-| ------------------ | ---------------------------------------------------------------------------------------------------------- |
-| `portfolios:read`  | `list_portfolios`, `get_portfolio`, `get_prices`, `get_price_history`, `screen_movers`, `validate_tickers` |
-| `portfolios:write` | `create_portfolio`, `submit_portfolio`                                                                     |
-| `strategies:read`  | `list_strategies`, `get_strategy`                                                                          |
-| `strategies:write` | `create_strategy`, `update_strategy`                                                                       |
-
-| Tool                | Purpose                                                                                            |
-| ------------------- | -------------------------------------------------------------------------------------------------- |
-| `list_portfolios`   | Portfolios with performance and pending-rebalance counts                                           |
-| `create_portfolio`  | Create an empty portfolio                                                                          |
-| `get_portfolio`     | Holdings with weight, thesis, and exit plan; closed positions; rationale, metrics, rebalances      |
-| `submit_portfolio`  | Submit the complete target portfolio with rationale; new positions require `thesis` and `exit`     |
-| `get_prices`        | Latest close (Basic) or snapshot price (Starter or higher) and previous close                      |
-| `get_price_history` | Split-adjusted daily bars (up to 20 tickers) with 52-week range, averages, volatility, and volume  |
-| `screen_movers`     | Screen U.S. common stocks and ADRs with large 1- or 2-session moves relative to SPY or sector ETFs |
-| `validate_tickers`  | Check tickers against active U.S.-listed stocks and ETFs                                           |
-| `list_strategies`   | List hosted strategies                                                                             |
-| `get_strategy`      | Read the full text of a hosted strategy                                                            |
-| `create_strategy`   | Host a new strategy                                                                                |
-| `update_strategy`   | Update a strategy's name, slug, or text                                                            |
-
 ## Coolify Deployment
 
 - **Build Pack:** Railpack (installs Node from `engines.node` and pnpm from `packageManager`, then
@@ -106,5 +83,7 @@ clients at any time in Settings.
   automatically on startup.
 - **Environment Variables:** Set every required variable from
   [Environment Variables](#environment-variables) at runtime; none are needed at build time.
+- **Memory:** Allow about 1 GiB on top of the app, because each review starts Claude Code (about
+  300 MB on disk) as a child process.
 
 [agents-md]: AGENTS.md

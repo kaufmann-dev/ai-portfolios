@@ -15,8 +15,3 @@ export function assertEnv(): void {
 	const missing = REQUIRED.filter((name) => !env[name]);
 	if (missing.length) throw new Error(`Missing environment variables: ${missing.join(', ')}`);
 }
-
-export function refreshIntervalMs(): number {
-	const minutes = Number(env.REFRESH_INTERVAL_MINUTES || 10);
-	return (Number.isFinite(minutes) && minutes > 0 ? minutes : 10) * 60_000;
-}
