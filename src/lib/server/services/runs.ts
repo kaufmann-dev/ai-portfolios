@@ -42,7 +42,7 @@ export async function reviewStates(now = new Date()): Promise<(id: number) => Re
 			columns: summary,
 			where: inArray(runs.status, ['queued', 'running'])
 		}),
-		nextReviews(),
+		nextReviews(now),
 		holdup(now)
 	]);
 	const busy = open.some((r) => r.status === 'running');
@@ -58,11 +58,9 @@ export async function reviewStates(now = new Date()): Promise<(id: number) => Re
 				for: pause ? { kind: 'retry', at: run.notBefore, error: run.error! } : start
 			};
 		}
-		const after = next.get(id);
-		if (after === undefined) return { kind: 'paused' };
-		return after === null
-			? { kind: 'waiting', id: null, for: start }
-			: { kind: 'scheduled', after };
+		const on = next.get(id);
+		if (on === undefined) return { kind: 'paused' };
+		return on === null ? { kind: 'waiting', id: null, for: start } : { kind: 'scheduled', on };
 	};
 }
 

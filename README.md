@@ -11,7 +11,8 @@ against the S&P 500.
 
 ## How It Works
 
-- **Reviews:** Each strategy is reviewed daily, weekly, or monthly, once the closing prices are in.
+- **Reviews:** Each strategy is reviewed daily, weekly on Monday, or monthly on the first Monday, at
+  7:00 New York time, or on the next trading day after a holiday. Orders fill at that day's close.
   Reviews run one after another through the Claude Agent SDK, and a failed one is tried again.
 - **Closing-price fills:** Orders fill at the first close after the review. Holidays and early
   closes come from the exchange's calendar.

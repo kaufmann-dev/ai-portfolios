@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canStart, isDue, nextReview, periodEnd } from './schedule';
+import { canStart, isDue, isMorning, nextReview, periodEnd } from './schedule';
 
 describe('periodEnd', () => {
 	it('finds the last session of the week or month, also around holidays', () => {
@@ -8,15 +8,19 @@ describe('periodEnd', () => {
 		expect(periodEnd('2026-12-18', 'weekly')).toBe('2026-12-18');
 		// Christmas Day 2026 is a Friday.
 		expect(periodEnd('2026-12-24', 'weekly')).toBe('2026-12-24');
-		expect(periodEnd('2026-12-24', 'monthly')).toBe('2026-11-30');
+		// The first Mondays are December 7, January 4, February 1, and March 1.
+		expect(periodEnd('2026-12-24', 'monthly')).toBe('2026-12-04');
 		expect(periodEnd('2026-12-31', 'monthly')).toBe('2026-12-31');
-		// May 2027 ends with a weekend and Memorial Day.
-		expect(periodEnd('2027-05-28', 'monthly')).toBe('2027-05-28');
+		expect(periodEnd('2027-02-03', 'monthly')).toBe('2027-01-29');
+		expect(periodEnd('2027-03-01', 'monthly')).toBe('2027-02-26');
+		// The first Monday of September 2027 is Labor Day.
+		expect(periodEnd('2027-09-02', 'monthly')).toBe('2027-07-30');
+		expect(periodEnd('2027-09-03', 'monthly')).toBe('2027-09-03');
 	});
 });
 
 describe('isDue', () => {
-	it('starts a new portfolio at once', () => {
+	it('always includes a new portfolio', () => {
 		expect(isDue('monthly', '2026-12-16', { done: null, failed: null })).toBe(true);
 	});
 
@@ -51,6 +55,23 @@ describe('nextReview', () => {
 		expect(nextReview('monthly', '2026-12-24', { done: null, failed: '2026-12-24' })).toBe(
 			'2026-12-28'
 		);
+	});
+});
+
+describe('isMorning', () => {
+	it('waits for the day on which the orders fill', () => {
+		// Friday evening, Sunday, and Monday at 6:59 and 7:00 in New York.
+		expect(isMorning(new Date('2026-12-18T22:00:00Z'))).toBe(false);
+		expect(isMorning(new Date('2026-12-20T15:00:00Z'))).toBe(false);
+		expect(isMorning(new Date('2026-12-21T11:59:00Z'))).toBe(false);
+		expect(isMorning(new Date('2026-12-21T12:00:00Z'))).toBe(true);
+		// After the close, the next day counts.
+		expect(isMorning(new Date('2026-12-21T21:30:00Z'))).toBe(false);
+	});
+
+	it('skips closed days', () => {
+		expect(isMorning(new Date('2027-01-01T15:00:00Z'))).toBe(false);
+		expect(isMorning(new Date('2027-01-04T12:00:00Z'))).toBe(true);
 	});
 });
 

@@ -5,20 +5,32 @@ import {
 	closeAt,
 	effectiveDateFor,
 	lastCompletedSession,
+	newYorkInstant,
 	nextTradingDay,
 	previousTradingDay
 } from '../market/calendar';
 
 /** A run needs time to finish before the close it fills at. */
 const LEAD_MS = 45 * 60_000;
+/** New York time at which scheduled runs start: late enough for the news since the last close. */
+const MORNING = '07:00';
 
-/** The Monday of a date's week, or the first day of its month. */
-function periodStart(date: string, cadence: Cadence): string {
-	if (cadence === 'monthly') return `${date.slice(0, 7)}-01`;
+/** The Monday on or before a date. */
+function monday(date: string): string {
 	return addDays(date, -((new Date(`${date}T00:00:00Z`).getUTCDay() + 6) % 7));
 }
 
-/** The latest session up to `session` that ends its day, week, or month. */
+/** The latest Monday up to a date that begins a week, or that is the first one of a month. */
+function periodStart(date: string, cadence: Cadence): string {
+	if (cadence !== 'monthly') return monday(date);
+	const first = monday(`${date.slice(0, 7)}-07`);
+	return first <= date ? first : monday(`${addDays(`${date.slice(0, 7)}-01`, -1).slice(0, 7)}-07`);
+}
+
+/**
+ * The latest session up to `session` that ends its day, week, or month. A month runs from its first
+ * Monday to the next one's, so that monthly reviews also fall on a Monday.
+ */
 export function periodEnd(session: string, cadence: Cadence): string {
 	if (cadence === 'daily') return session;
 	const start = periodStart(session, cadence);
@@ -35,7 +47,7 @@ export interface LastReviews {
 
 /**
  * Whether a portfolio should be reviewed after the closes of `session`: once per period, on its
- * last session, or as soon as possible if that was missed. A new portfolio starts at once. A run
+ * last session, or as soon as possible if that was missed, and always for a new portfolio. A run
  * that failed for good is repeated after the next session.
  */
 export function isDue(cadence: Cadence, session: string, last: LastReviews): boolean {
@@ -43,13 +55,18 @@ export function isDue(cadence: Cadence, session: string, last: LastReviews): boo
 	return last.done === null || last.done < periodEnd(session, cadence);
 }
 
-/** The session after whose close the next review starts: `session` itself if one is due now. */
+/** The session after whose close the next review follows: `session` itself if one is due. */
 export function nextReview(cadence: Cadence, session: string, last: LastReviews): string {
 	if (isDue(cadence, session, last)) return session;
 	let next = nextTradingDay(session);
 	if (last.done === null || last.done < periodEnd(session, cadence)) return next;
 	while (periodEnd(next, cadence) !== next) next = nextTradingDay(next);
 	return next;
+}
+
+/** Whether the morning of the day on which orders sent now would fill has come. */
+export function isMorning(now: Date): boolean {
+	return now >= newYorkInstant(effectiveDateFor(now), MORNING);
 }
 
 /**
