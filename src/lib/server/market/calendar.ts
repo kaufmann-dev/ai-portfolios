@@ -1,6 +1,7 @@
 /**
- * NYSE trading sessions and closing-time arithmetic. Pure: callers pass every instant.
- * Dates are ISO `YYYY-MM-DD` strings in the exchange's local calendar.
+ * NYSE trading sessions and closing-time arithmetic. Callers pass every instant; the only state is
+ * the list of exceptions the exchange announced. Dates are ISO `YYYY-MM-DD` strings in the
+ * exchange's local calendar.
  */
 
 export const MARKET_TIME_ZONE = 'America/New_York';
@@ -68,6 +69,28 @@ function observed(holiday: string): string {
 	return holiday;
 }
 
+/** A day the exchange does not trade as usual. */
+export interface Exception {
+	date: string;
+	/** Such as `Thanksgiving`. */
+	name: string;
+	/** New York closing time of a shortened session, or null when the exchange is closed. */
+	closesAt: string | null;
+}
+
+const exceptions = new Map<string, Exception>();
+
+/** Replaces the announced exceptions. They take precedence over the holiday rules below. */
+export function setExceptions(days: Exception[]): void {
+	exceptions.clear();
+	for (const day of days) exceptions.set(day.date, day);
+}
+
+/** The announced reason why a day is closed or short. */
+export function closureName(iso: string): string | null {
+	return exceptions.get(iso)?.name ?? null;
+}
+
 const holidayCache = new Map<number, Set<string>>();
 
 export function marketHolidays(year: number): Set<string> {
@@ -94,11 +117,16 @@ export function marketHolidays(year: number): Set<string> {
 
 export function isTradingDay(iso: string): boolean {
 	const dow = weekday(iso);
-	return dow !== 0 && dow !== 6 && !marketHolidays(Number(iso.slice(0, 4))).has(iso);
+	if (dow === 0 || dow === 6) return false;
+	const exception = exceptions.get(iso);
+	if (exception) return exception.closesAt !== null;
+	return !marketHolidays(Number(iso.slice(0, 4))).has(iso);
 }
 
-/** Scheduled local close time, honoring the 13:00 early closes. */
+/** Scheduled local close time, honoring early closes. */
 export function closeTime(iso: string): string {
+	const announced = exceptions.get(iso)?.closesAt;
+	if (announced) return announced;
 	const year = Number(iso.slice(0, 4));
 	const july4 = observed(ymd(year, 7, 4));
 	const christmas = observed(ymd(year, 12, 25));
@@ -142,6 +170,15 @@ export function newYorkInstant(iso: string, hhmm: string): Date {
 /** The close of trading day `iso` as a UTC instant. */
 export function closeAt(iso: string): Date {
 	return newYorkInstant(iso, closeTime(iso));
+}
+
+/** The New York wall-clock time of an instant, `HH:MM`. */
+export function newYorkTime(instant: Date): string {
+	return new Intl.DateTimeFormat('en-GB', {
+		timeZone: MARKET_TIME_ZONE,
+		hour: '2-digit',
+		minute: '2-digit'
+	}).format(instant);
 }
 
 /** The New York calendar date of an instant. */

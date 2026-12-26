@@ -12,6 +12,8 @@ export interface Bar {
 	volume: number;
 }
 
+/** The S&P 500 fund that portfolios and moves are compared with. */
+export const BENCHMARK = 'SPY';
 /** Sessions in a 52-week range. */
 export const YEAR_SESSIONS = 252;
 /** Sessions of daily excess returns that set a stock's volatility for the screen. */

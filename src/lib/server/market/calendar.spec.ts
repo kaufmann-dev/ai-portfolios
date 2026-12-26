@@ -1,11 +1,13 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import {
 	closeAt,
 	closeTime,
+	closureName,
 	effectiveDateFor,
 	isTradingDay,
 	lastCompletedSession,
 	marketHolidays,
+	setExceptions,
 	tradingDaysBetween
 } from './calendar';
 
@@ -67,5 +69,24 @@ describe('market calendar', () => {
 			'2026-09-08',
 			'2026-09-09'
 		]);
+	});
+});
+
+describe('announced exceptions', () => {
+	afterEach(() => setExceptions([]));
+
+	it('close a day the holiday rules do not know', () => {
+		// The day of mourning for President Carter was announced ten days ahead.
+		setExceptions([{ date: '2025-01-09', name: 'Day of mourning', closesAt: null }]);
+		expect(isTradingDay('2025-01-09')).toBe(false);
+		expect(closureName('2025-01-09')).toBe('Day of mourning');
+		expect(effectiveDateFor(new Date('2025-01-09T15:00:00Z'))).toBe('2025-01-10');
+		expect(lastCompletedSession(new Date('2025-01-09T22:00:00Z'))).toBe('2025-01-08');
+	});
+
+	it('shorten a session', () => {
+		setExceptions([{ date: '2026-12-16', name: 'Early close', closesAt: '12:30' }]);
+		expect(closeAt('2026-12-16').toISOString()).toBe('2026-12-16T17:30:00.000Z');
+		expect(effectiveDateFor(new Date('2026-12-16T18:00:00Z'))).toBe('2026-12-17');
 	});
 });
