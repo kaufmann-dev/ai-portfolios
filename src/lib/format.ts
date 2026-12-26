@@ -65,8 +65,8 @@ export function formatDateTime(value: string | Date): string {
 
 /** Tailwind text colour for a signed value; always paired with a +/− sign in the text. */
 export function toneClass(value: number): string {
-	if (value > 0.000_05) return 'text-gain';
-	if (value < -0.000_05) return 'text-loss';
+	if (value > 0.000_05) return 'text-success';
+	if (value < -0.000_05) return 'text-destructive';
 	return '';
 }
 

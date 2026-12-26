@@ -54,7 +54,7 @@
 	{/if}
 
 	<div class="flex flex-wrap justify-end gap-3">
-		<Button variant="outline" onclick={() => decide(false)} disabled={pending !== null}>
+		<Button variant="secondary" onclick={() => decide(false)} disabled={pending !== null}>
 			{#if pending === 'deny'}<Spinner aria-label="Denying" />{/if}
 			Deny
 		</Button>

@@ -63,7 +63,7 @@
 			{/if}
 			<a
 				href={resolve('/')}
-				class={buttonVariants({ variant: page.status >= 500 ? 'outline' : 'default' })}
+				class={buttonVariants({ variant: page.status >= 500 ? 'secondary' : 'default' })}
 			>
 				Back to portfolios
 			</a>

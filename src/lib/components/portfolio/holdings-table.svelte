@@ -39,14 +39,14 @@
 						/>
 					</Table.Cell>
 					<Table.Cell>
-						<Badge variant={h.side === 'long' ? 'secondary' : 'outline'}>
+						<Badge variant="secondary">
 							{h.side === 'long' ? 'Long' : 'Short'}
 						</Badge>
 					</Table.Cell>
 					<Table.Cell>{formatDate(h.openedOn)}</Table.Cell>
-					<Table.Cell class="tabular text-right">{formatShares(h.shares)}</Table.Cell>
-					<Table.Cell class="tabular text-right">{formatPrice(h.avgCost)}</Table.Cell>
-					<Table.Cell class="tabular text-right">
+					<Table.Cell class="text-right tabular-nums">{formatShares(h.shares)}</Table.Cell>
+					<Table.Cell class="text-right tabular-nums">{formatPrice(h.avgCost)}</Table.Cell>
+					<Table.Cell class="text-right tabular-nums">
 						{formatPrice(h.lastClose)}
 						{#if h.stale}
 							<span class="block text-xs text-muted-foreground">
@@ -54,8 +54,8 @@
 							</span>
 						{/if}
 					</Table.Cell>
-					<Table.Cell class="tabular text-right">{formatMoney(h.marketValue)}</Table.Cell>
-					<Table.Cell class="tabular text-right">{formatPct(h.weight)}</Table.Cell>
+					<Table.Cell class="text-right tabular-nums">{formatMoney(h.marketValue)}</Table.Cell>
+					<Table.Cell class="text-right tabular-nums">{formatPct(h.weight)}</Table.Cell>
 					<Table.Cell class="text-right">
 						<SignedValue value={h.unrealizedPnl} kind="money" />
 						<span class="block text-xs"><SignedValue value={h.unrealizedPct} /></span>

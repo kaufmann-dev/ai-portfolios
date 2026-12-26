@@ -70,17 +70,17 @@
 						<Table.Cell class="text-right">
 							<SignedValue value={summary.metrics.cumPnl} kind="money" />
 						</Table.Cell>
-						<Table.Cell class="tabular text-right">
+						<Table.Cell class="text-right tabular-nums">
 							{formatMoney(summary.metrics.grossExposure)}
 						</Table.Cell>
-						<Table.Cell class="tabular text-right">{summary.positions}</Table.Cell>
+						<Table.Cell class="text-right tabular-nums">{summary.positions}</Table.Cell>
 						<Table.Cell>
 							{#if open}
-								<Badge variant="outline" class="border-pending text-pending">
+								<Badge variant="secondary" class="border-warning text-warning">
 									Orders due {formatDate(open.effectiveDate)}
 								</Badge>
 							{:else if awaiting}
-								<Badge variant="outline">Awaiting closing prices</Badge>
+								<Badge variant="secondary">Awaiting closing prices</Badge>
 							{:else if summary.metrics.asOf === null}
 								<span class="text-muted-foreground">Not allocated</span>
 							{/if}

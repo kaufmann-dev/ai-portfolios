@@ -38,14 +38,14 @@
 						/>
 					</Table.Cell>
 					<Table.Cell>
-						<Badge variant={c.side === 'long' ? 'secondary' : 'outline'}>
+						<Badge variant="secondary">
 							{c.side === 'long' ? 'Long' : 'Short'}
 						</Badge>
 					</Table.Cell>
 					<Table.Cell>{formatDate(c.openedOn)}</Table.Cell>
 					<Table.Cell>{formatDate(c.closedOn)}</Table.Cell>
-					<Table.Cell class="tabular text-right">{formatPrice(c.avgCost)}</Table.Cell>
-					<Table.Cell class="tabular text-right">{formatPrice(c.exitPrice)}</Table.Cell>
+					<Table.Cell class="text-right tabular-nums">{formatPrice(c.avgCost)}</Table.Cell>
+					<Table.Cell class="text-right tabular-nums">{formatPrice(c.exitPrice)}</Table.Cell>
 					<Table.Cell class="text-right">
 						<SignedValue value={c.realizedPnl} kind="money" />
 						<span class="block text-xs"><SignedValue value={c.realizedPct} /></span>

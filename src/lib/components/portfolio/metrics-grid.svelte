@@ -22,30 +22,30 @@
 		</div>
 		<div>
 			<dt class="text-sm text-muted-foreground">Max drawdown</dt>
-			<dd class="tabular text-2xl font-semibold">{formatPct(metrics.maxDrawdown)}</dd>
+			<dd class="text-2xl font-semibold tabular-nums">{formatPct(metrics.maxDrawdown)}</dd>
 		</div>
 		<div>
 			<dt class="text-sm text-muted-foreground">Volatility · Sharpe</dt>
-			<dd class="tabular text-2xl font-semibold">
+			<dd class="text-2xl font-semibold tabular-nums">
 				{metrics.annualizedVolatility === null ? '—' : formatPct(metrics.annualizedVolatility)}
 				· {formatRatio(metrics.sharpe)}
 			</dd>
 		</div>
 		<div>
 			<dt class="text-sm text-muted-foreground">Long</dt>
-			<dd class="tabular">{formatMoney(metrics.longExposure)}</dd>
+			<dd class="tabular-nums">{formatMoney(metrics.longExposure)}</dd>
 		</div>
 		<div>
 			<dt class="text-sm text-muted-foreground">Short</dt>
-			<dd class="tabular">{formatMoney(metrics.shortExposure)}</dd>
+			<dd class="tabular-nums">{formatMoney(metrics.shortExposure)}</dd>
 		</div>
 		<div>
 			<dt class="text-sm text-muted-foreground">Gross</dt>
-			<dd class="tabular">{formatMoney(metrics.grossExposure)}</dd>
+			<dd class="tabular-nums">{formatMoney(metrics.grossExposure)}</dd>
 		</div>
 		<div>
 			<dt class="text-sm text-muted-foreground">Net</dt>
-			<dd class="tabular">{formatMoney(metrics.netExposure)}</dd>
+			<dd class="tabular-nums">{formatMoney(metrics.netExposure)}</dd>
 		</div>
 		<div>
 			<dt class="text-sm text-muted-foreground">As of close</dt>

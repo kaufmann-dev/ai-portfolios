@@ -8,7 +8,7 @@
 	let {
 		ref = $bindable(null),
 		class: className,
-		variant = 'outline',
+		variant = 'secondary',
 		size = 'icon-sm',
 		...restProps
 	}: WithoutChildren<Props> = $props();
@@ -23,7 +23,7 @@
 	aria-disabled={!emblaCtx.canScrollPrev}
 	disabled={!emblaCtx.canScrollPrev}
 	class={cn(
-		'absolute touch-manipulation rounded-2xl',
+		'absolute touch-manipulation rounded-full',
 		emblaCtx.orientation === 'horizontal'
 			? 'inset-y-0 -start-12 my-auto'
 			: 'start-1/2 -top-12 -translate-x-1/2 rotate-90',

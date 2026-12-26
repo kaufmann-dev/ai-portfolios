@@ -79,9 +79,8 @@ Do not use frameworks or libraries just because they are installed. Keep optiona
 - SvelteKit's global CSRF check is replaced by `src/lib/server/csrf.ts` (same rule, minus
   `/api/auth/*`) because OAuth token requests are cross-origin form posts.
 - `/.well-known/*` is routed to Better Auth in `hooks.server.ts` for OAuth discovery.
-- UI follows flat, square, motionless defaults enforced in `src/routes/layout.css`. Colour marks
-  only gains (`text-gain`), losses (`text-loss`), and the pending state (`pending`), always
-  alongside a +/− sign or text.
+- The interface uses the `design-system` skill. `src/routes/theme.css` is a copy from it: never edit
+  it here. The accent is `data-accent` on `<html>`, in `src/app.html`. Do not define other accents.
 
 ## Svelte Implementation Patterns
 

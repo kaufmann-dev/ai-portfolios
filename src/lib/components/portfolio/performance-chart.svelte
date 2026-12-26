@@ -36,9 +36,9 @@
 			}}
 		>
 			{#snippet tooltip()}
-				<Chart.Tooltip labelFormatter={(v: Date) => dateLabel(v)} indicator="line">
+				<Chart.Tooltip labelFormatter={(v) => dateLabel(v as Date)} indicator="line">
 					{#snippet formatter({ value })}
-						<span class="tabular">{formatSignedPct(Number(value))}</span>
+						<span class="tabular-nums">{formatSignedPct(Number(value))}</span>
 					{/snippet}
 				</Chart.Tooltip>
 			{/snippet}

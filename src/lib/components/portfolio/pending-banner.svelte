@@ -12,9 +12,9 @@
 	let { pending }: { pending: PendingRebalance } = $props();
 </script>
 
-<Alert.Root class={pending.state === 'open' ? 'border-pending' : ''}>
+<Alert.Root class={pending.state === 'open' ? 'border-warning' : ''}>
 	{#if pending.state === 'open'}
-		<BellRing class="text-pending" />
+		<BellRing class="text-warning" />
 		<Alert.Title class="min-w-0">
 			Place these orders before the close on {formatDate(pending.effectiveDate)},
 			{pending.closeTimeEt} ET
@@ -37,7 +37,7 @@
 		{#if pending.state === 'open'}
 			<form method="POST" action="?/cancel" use:enhance>
 				<input type="hidden" name="rebalanceId" value={pending.id} />
-				<Button type="submit" variant="outline" size="sm">Cancel this rebalance</Button>
+				<Button type="submit" variant="secondary" size="sm">Cancel this rebalance</Button>
 			</form>
 		{/if}
 	</Alert.Description>

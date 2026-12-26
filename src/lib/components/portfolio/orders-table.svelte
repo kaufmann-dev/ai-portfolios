@@ -26,9 +26,9 @@
 				<Table.Row>
 					<Table.Cell>{ORDER_LABELS[order.action]}</Table.Cell>
 					<Table.Cell class="font-medium">{order.ticker}</Table.Cell>
-					<Table.Cell class="tabular text-right">{formatShares(order.shares)}</Table.Cell>
+					<Table.Cell class="text-right tabular-nums">{formatShares(order.shares)}</Table.Cell>
 					{#if prices}
-						<Table.Cell class="tabular text-right">
+						<Table.Cell class="text-right tabular-nums">
 							{order.price == null ? '—' : formatPrice(order.price)}
 						</Table.Cell>
 					{/if}

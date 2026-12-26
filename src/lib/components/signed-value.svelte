@@ -4,6 +4,6 @@
 	let { value, kind = 'pct' }: { value: number; kind?: 'pct' | 'money' } = $props();
 </script>
 
-<span class={['tabular', toneClass(value)]}>
+<span class={['tabular-nums', toneClass(value)]}>
 	{kind === 'pct' ? formatSignedPct(value) : formatSignedMoney(value)}
 </span>

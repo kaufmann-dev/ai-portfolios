@@ -80,7 +80,7 @@
 							{/if}
 						</Table.Cell>
 						<Table.Cell class="text-muted-foreground">{formatDateTime(v.createdAt)}</Table.Cell>
-						<Table.Cell class="text-right tabular-nums">
+						<Table.Cell class="tabular-nums-nums text-right">
 							{v.length.toLocaleString('en-US')}
 						</Table.Cell>
 					</Table.Row>

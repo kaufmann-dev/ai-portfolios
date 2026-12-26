@@ -8,6 +8,9 @@ bun.lockb
 # Miscellaneous
 /static/
 /drizzle/
+# Copies from the design-system skill
+/src/routes/theme.css
+/src/routes/theme.tailwind.css
 
 # Agent tooling
 /.agents/

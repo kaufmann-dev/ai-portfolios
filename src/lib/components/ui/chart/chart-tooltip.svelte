@@ -5,8 +5,7 @@
 	import type { Snippet } from 'svelte';
 	import type { HTMLAttributes } from 'svelte/elements';
 
-	// eslint-disable-next-line @typescript-eslint/no-explicit-any
-	function defaultFormatter(value: any) {
+	function defaultFormatter(value: unknown) {
 		return `${value}`;
 	}
 
@@ -33,8 +32,7 @@
 		hideIndicator?: boolean;
 		labelClassName?: string;
 		labelFormatter?:
-			// eslint-disable-next-line @typescript-eslint/no-explicit-any
-			((value: any, payload: TooltipPayload[]) => string | number | Snippet) | null;
+			((value: unknown, payload: TooltipPayload[]) => string | number | Snippet) | null;
 		formatter?: Snippet<
 			[
 				{
@@ -107,7 +105,7 @@
 	<div
 		bind:this={ref}
 		class={cn(
-			'grid min-w-32 items-start gap-1.5 rounded-lg border border-border/50 bg-background px-2.5 py-1.5 text-xs shadow-xl',
+			'grid min-w-32 items-start gap-1.5 rounded-lg border bg-popover px-2.5 py-1.5 text-xs',
 			className
 		)}
 		{...restProps}
@@ -117,14 +115,11 @@
 		{/if}
 		<div class="grid gap-1.5">
 			{#each visibleSeries as item, i (item.key + i)}
-				{@const key = `${nameKey || item.key || item.label || 'value'}`}
-				{@const itemConfig = getPayloadConfigFromPayload(
-					chart.config,
-					item,
-					key,
-					chartCtx.tooltip.data
+				{const key = $derived(`${nameKey || item.key || item.label || 'value'}`)}
+				{const itemConfig = $derived(
+					getPayloadConfigFromPayload(chart.config, item, key, chartCtx.tooltip.data)
 				)}
-				{@const indicatorColor = color || item.config?.color || item.color}
+				{const indicatorColor = $derived(color || item.config?.color || item.color)}
 				<div
 					class={cn(
 						'flex w-full flex-wrap items-stretch gap-2 [&>svg]:h-2.5 [&>svg]:w-2.5 [&>svg]:text-muted-foreground',
