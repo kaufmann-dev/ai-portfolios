@@ -20,8 +20,8 @@ against the S&P 500.
 - **Market data:** Prices, splits, and dividends come from [Massive](https://massive.com), whose free
   plan is enough, and company results and announcements from the SEC. The first start loads a year of
   prices and 1,000 companies, which takes a few hours.
-- **Strategies:** Each portfolio follows one that you write in the app; every change is saved as a
-  version.
+- **Strategies:** Two come with the app: Winners Keep Winning, reviewed monthly, and No Reason to
+  Fall, an experiment reviewed daily. Add your own in the app; every change is saved as a version.
 
 ## Development
 

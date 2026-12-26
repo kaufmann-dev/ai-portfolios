@@ -79,6 +79,9 @@ Do not use frameworks or libraries just because they are installed. Keep optiona
 - Better Auth tables live in `src/lib/server/db/auth-schema.ts`, generated with `npx auth generate`.
 - Strategy text lives in `strategy_versions`; every text change adds the next version, and
   `runs.strategy_version_id` records the version a review followed.
+- The two strategies that come with the app were tested with exactly the definitions in `ranking.ts`,
+  `industries.ts`, and `falls.ts`, and their texts name tools and parameters. Do not change either
+  without testing the strategy again.
 - The interface uses the `design-system` skill. `src/routes/theme.css` is a copy from it: never edit
   it here. The accent is `data-accent` on `<html>`, in `src/app.html`. Do not define other accents.
 
