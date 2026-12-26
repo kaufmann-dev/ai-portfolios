@@ -78,6 +78,13 @@
       "when": 1798323184934,
       "tag": "0010_add_strategies",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1798326643015,
+      "tag": "0011_replace_daily_strategy",
+      "breakpoints": true
     }
   ]
 }

@@ -14,7 +14,7 @@ import type { RunStep } from '#lib/runs.js';
 /** Guards against a review that never comes to an end. */
 const TIMEOUT_MS = 45 * 60_000;
 const MAX_TURNS = 250;
-const MAX_COST_USD = 10;
+const MAX_COST_USD = 20;
 
 /** A review that failed with a message for the owner. */
 export class ClaudeError extends Error {

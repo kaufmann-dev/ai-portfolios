@@ -82,9 +82,9 @@ Do not use frameworks or libraries just because they are installed. Keep optiona
 - Better Auth tables live in `src/lib/server/db/auth-schema.ts`, generated with `npx auth generate`.
 - Strategy text lives in `strategy_versions`; every text change adds the next version, and
   `runs.strategy_version_id` records the version a review followed.
-- The two strategies that come with the app were tested with exactly the definitions in `ranking.ts`,
-  `industries.ts`, and `falls.ts`, and their texts name tools and parameters. Do not change either
-  without testing the strategy again.
+- Winners Keep Winning was tested with exactly the definitions in `ranking.ts` and `industries.ts`,
+  and its text names tools and parameters. Do not change either without testing the strategy again.
+  Best Judgment cannot be tested on past prices, because Claude already knows what happened.
 - The interface uses the `design-system` skill. `src/routes/theme.css` is a copy from it: never edit
   it here. The accent is `data-accent` on `<html>`, in `src/app.html`. Do not define other accents.
 
@@ -238,11 +238,11 @@ Avoid these legacy Svelte features in new or refactored code:
   - _Client_: `export const authClient = createAuthClient();`
   - _Cookies_: `plugins: [sveltekitCookies(getRequestEvent)]`
 - **Forms**: Always use Superforms with Zod. Follow the chain: `zod schema -> superforms -> formsnap -> shadcn-svelte form components`. Use `Form.Field`, `Form.Control`, and shadcn error components rather than ad hoc markup.
+  - Never give a boolean field `.default(true)`: a switch that is off is missing from the form data,
+    so Superforms fills in the default and it can never be switched off.
 
 ## Local Database and Deployment
 
-  - Never give a boolean field `.default(true)`: a switch that is off is missing from the form data,
-    so Superforms fills in the default and it can never be switched off.
 - **Database**: Use the manually managed Podman PostgreSQL database named `postgres-sveltekit` for local development. Treat production database provisioning as separate infrastructure.
 - **Debugging**: Keep deployment fixes scoped to the exact failing layer. Identify the failing command first in Coolify or Railpack before fixing it.
 

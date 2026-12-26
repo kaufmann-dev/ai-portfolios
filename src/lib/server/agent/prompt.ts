@@ -175,7 +175,7 @@ export function reviewPrompt(input: {
 		);
 	}
 
-	const past = decisions.flatMap(({ session, decision, rationale, rebalanceId }) => {
+	const past = decisions.flatMap(({ session, decision, rationale, rebalanceId }, i) => {
 		if (!rationale || view.pending.some((r) => r.id === rebalanceId)) return [];
 		const after = session ? ` after the close of ${date(session)}` : '';
 		const trade = view.history.find((r) => r.id === rebalanceId);
@@ -187,7 +187,8 @@ export function reviewPrompt(input: {
 			: decision === 'keep'
 				? `No trade${after}`
 				: `Orders submitted${after}, which were cancelled`;
-		return [`${outcome}.\n${cut(rationale, 6000)}`];
+		// The latest one stays whole: it ends with what this review should take up.
+		return [`${outcome}.\n${i ? cut(rationale, 6000) : rationale}`];
 	});
 	if (past.length) parts.push(`# Your latest decisions, latest first\n${past.join('\n\n')}`);
 

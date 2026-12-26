@@ -21,8 +21,9 @@ against the S&P 500.
   plan is enough, and company results and announcements from the SEC. During a review, Claude also
   looks up accounts and estimates on Yahoo Finance. The first start loads a year of prices and 1,000
   companies, which takes a few hours.
-- **Strategies:** Two come with the app: Winners Keep Winning, reviewed monthly, and No Reason to
-  Fall, an experiment reviewed daily. Add your own in the app; every change is saved as a version.
+- **Strategies:** Two come with the app: Winners Keep Winning, reviewed monthly, follows fixed rules.
+  Best Judgment, reviewed weekly, is an experiment in which Claude decides by its own judgment. Add
+  your own in the app; every change is saved as a version.
 
 ## Development
 
