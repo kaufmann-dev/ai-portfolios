@@ -19,7 +19,8 @@ export const portfolioSchema = z.object({
 		.max(1_000_000_000)
 		.default(100_000),
 	notes: z.string().trim().max(4000).default(''),
-	active: z.boolean().default(true)
+	/** Never with a default: a switch that is off is missing from the form and has to mean false. */
+	active: z.boolean()
 });
 
 export type PortfolioInput = z.infer<typeof portfolioSchema>;

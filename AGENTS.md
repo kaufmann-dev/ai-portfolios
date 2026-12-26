@@ -238,6 +238,8 @@ Avoid these legacy Svelte features in new or refactored code:
 
 ## Local Database and Deployment
 
+  - Never give a boolean field `.default(true)`: a switch that is off is missing from the form data,
+    so Superforms fills in the default and it can never be switched off.
 - **Database**: Use the manually managed Podman PostgreSQL database named `postgres-sveltekit` for local development. Treat production database provisioning as separate infrastructure.
 - **Debugging**: Keep deployment fixes scoped to the exact failing layer. Identify the failing command first in Coolify or Railpack before fixing it.
 
