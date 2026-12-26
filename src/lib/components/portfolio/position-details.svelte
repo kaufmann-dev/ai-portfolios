@@ -2,7 +2,7 @@
 	import type { Snippet } from 'svelte';
 	import * as Table from '#lib/components/ui/table/index.js';
 
-	/** The row below a position with its reasoning. `children` are the figures phones leave out. */
+	/** The row below a position with its reasoning. `children` are the figures that only fit into the table on wide screens. */
 	let {
 		id,
 		colspan,
@@ -20,6 +20,6 @@
 			<dt class="text-muted-foreground max-sm:text-xs">Exit plan</dt>
 			<dd class="wrap-anywhere whitespace-pre-wrap max-sm:mb-2">{exit}</dd>
 		</dl>
-		<p class="text-xs text-muted-foreground md:hidden">{@render children()}</p>
+		<p class="text-xs text-muted-foreground lg:hidden">{@render children()}</p>
 	</Table.Cell>
 </Table.Row>

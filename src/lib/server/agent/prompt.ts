@@ -42,6 +42,12 @@ const date = (iso: string) =>
 	});
 const signed = (fraction: number) =>
 	`${fraction < 0 ? '-' : '+'}${Math.abs(fraction * 100).toFixed(1)}%`;
+/** How a position did against the S&P 500. Nothing for the fund itself, which equals it. */
+const against = (excess: number | null) => {
+	const points = Math.abs((excess ?? 0) * 100).toFixed(1);
+	if (points === '0.0') return '';
+	return ` (${points} points ${excess! > 0 ? 'ahead of' : 'behind'} the S&P 500)`;
+};
 const dollars = (value: number) => `$${Math.round(value).toLocaleString('en-US')}`;
 const indent = (text: string) => text.trim().replaceAll('\n', '\n    ');
 const cut = (text: string, length: number) =>
@@ -129,7 +135,7 @@ export function reviewPrompt(input: {
 				: '';
 			return (
 				`- ${named(h.ticker)}: ${h.side}, ${h.shares} shares, ${ofSize(h.marketValue)} of the size, ` +
-				`cost ${h.avgCost.toFixed(2)}, close ${h.lastClose.toFixed(2)}, ${signed(h.unrealizedPct)}, ` +
+				`cost ${h.avgCost.toFixed(2)}, close ${h.lastClose.toFixed(2)}, ${signed(h.unrealizedPct)}${against(h.excess)}, ` +
 				`opened ${h.openedOn} (${sessions} sessions ago).${stale}\n` +
 				`    Thesis: ${indent(h.thesis)}\n    Exit plan: ${indent(h.exit)}`
 			);
@@ -161,8 +167,8 @@ export function reviewPrompt(input: {
 		const shown = view.closed.slice(0, CLOSED_SHOWN);
 		const lines = shown.map(
 			(c) =>
-				`- ${c.ticker}, ${c.side}, ${c.openedOn} to ${c.closedOn}, ${signed(c.realizedPct)}: ` +
-				cut(c.thesis.replace(/\s+/g, ' '), 200)
+				`- ${c.ticker}, ${c.side}, ${c.openedOn} to ${c.closedOn}, ${signed(c.realizedPct)}${against(c.excess)}: ` +
+				cut(c.thesis.replace(/\s+/g, ' '), 500)
 		);
 		parts.push(
 			`# Closed positions, latest first${view.closed.length > shown.length ? ` (${shown.length} of ${view.closed.length})` : ''}\n${lines.join('\n')}`

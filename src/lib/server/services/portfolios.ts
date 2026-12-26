@@ -257,7 +257,8 @@ function buildView(
 		rebalances: executed,
 		bars: market.bars,
 		actions: market.actions,
-		sessions: market.sessions
+		sessions: market.sessions,
+		benchmark: BENCHMARK
 	});
 
 	// The reasoning a position was last held under, from the latest target before `date`.

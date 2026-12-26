@@ -116,7 +116,8 @@ describe('valuePortfolio', () => {
 				avgCost: 120,
 				exitPrice: 90,
 				realizedPnl: expect.closeTo(120),
-				realizedPct: expect.closeTo(120 / 480)
+				realizedPct: expect.closeTo(120 / 480),
+				excess: null
 			},
 			{
 				ticker: 'AAA',
@@ -127,9 +128,46 @@ describe('valuePortfolio', () => {
 				exitPrice: 120,
 				// 5 sold at 110, a 1.00 dividend on the other 5, then 5 sold at 120.
 				realizedPnl: expect.closeTo(50 + 5 + 100),
-				realizedPct: expect.closeTo(155 / 1000)
+				realizedPct: expect.closeTo(155 / 1000),
+				excess: null
 			}
 		]);
+	});
+
+	it('compares each position with the same dollars in the benchmark', () => {
+		const v = valuePortfolio({
+			rebalances: [
+				{
+					id: 1,
+					effectiveDate: D[0],
+					positions: [
+						{ ticker: 'AAA', side: 'long', shares: 10 },
+						{ ticker: 'BBB', side: 'short', shares: 10 },
+						{ ticker: 'FUND', side: 'long', shares: 10 }
+					]
+				},
+				{
+					id: 2,
+					effectiveDate: D[1],
+					positions: [
+						{ ticker: 'AAA', side: 'long', shares: 5 },
+						{ ticker: 'FUND', side: 'long', shares: 30 }
+					]
+				}
+			],
+			bars: bars({ AAA: [100, 120, 132], BBB: [100, 90, 90], FUND: [100, 110, 98] }),
+			actions: [dividend('FUND', D[2], 1)],
+			sessions: D.slice(0, 3),
+			benchmark: 'FUND'
+		});
+		const excess = new Map([...v.holdings, ...v.closed].map((p) => [p.ticker, p.excess]));
+		// 5 sold at 120 and 5 now at 132 earn 260. In the fund, half earns 50 until the sale, and the
+		// other half loses 10 and receives a dividend of 5.
+		expect(excess.get('AAA')).toBeCloseTo((260 - (50 - 10 + 5)) / 1000);
+		// The short earned 10%, and so did the fund.
+		expect(excess.get('BBB')).toBeCloseTo(0);
+		// The fund equals itself, also after more of it was bought.
+		expect(excess.get('FUND')).toBeCloseTo(0);
 	});
 
 	it('weights holdings by gross exposure and keeps the open date when adding', () => {

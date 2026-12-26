@@ -109,6 +109,10 @@
 			{/if}
 			{#if data.holdings.length}
 				<HoldingsTable holdings={data.holdings} names={data.names} />
+				<p class="text-xs text-muted-foreground max-sm:hidden">
+					vs. S&amp;P 500: the return of a position, dividends included, minus what the same money
+					would have made in the S&amp;P 500 over the same time.
+				</p>
 			{:else}
 				<p class="text-sm text-muted-foreground">No open positions</p>
 			{/if}

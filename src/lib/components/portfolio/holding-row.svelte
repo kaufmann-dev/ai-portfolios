@@ -18,13 +18,13 @@
 		<PositionName ticker={h.ticker} {name} side={h.side} controls={id} bind:open />
 	</Table.Cell>
 	<Table.Cell class="text-right tabular-nums">{formatPct(h.weight)}</Table.Cell>
-	<Table.Cell class="hidden text-right tabular-nums md:table-cell">
+	<Table.Cell class="hidden text-right tabular-nums lg:table-cell">
 		{formatNumber(h.shares)}
 	</Table.Cell>
-	<Table.Cell class="hidden text-right tabular-nums md:table-cell">
+	<Table.Cell class="hidden text-right tabular-nums lg:table-cell">
 		{formatPrice(h.avgCost)}
 	</Table.Cell>
-	<Table.Cell class="hidden text-right tabular-nums md:table-cell">
+	<Table.Cell class="hidden text-right tabular-nums lg:table-cell">
 		{#if h.stale}
 			<Badge variant="warning" title="No price since {formatDate(h.lastPriceDate)}">
 				{formatPrice(h.lastClose)}
@@ -39,16 +39,21 @@
 	<Table.Cell class="hidden text-right sm:table-cell">
 		<SignedValue value={h.unrealizedPnl} kind="money" />
 	</Table.Cell>
-	<Table.Cell class="text-right"><SignedValue value={h.unrealizedPct} /></Table.Cell>
-	<Table.Cell class="hidden pr-0 text-right tabular-nums md:table-cell">
+	<Table.Cell class="text-right max-sm:pr-0"><SignedValue value={h.unrealizedPct} /></Table.Cell>
+	<Table.Cell class="hidden text-right max-lg:pr-0 sm:table-cell">
+		{#if h.excess !== null}<SignedValue value={h.excess} />{/if}
+	</Table.Cell>
+	<Table.Cell class="hidden pr-0 text-right tabular-nums lg:table-cell">
 		{formatDate(h.openedOn)}
 	</Table.Cell>
 </Table.Row>
 {#if open}
-	<PositionDetails {id} colspan={9} thesis={h.thesis} exit={h.exit}>
+	<PositionDetails {id} colspan={10} thesis={h.thesis} exit={h.exit}>
 		{formatNumber(h.shares)} shares since {formatDate(h.openedOn)}, average cost
 		{formatPrice(h.avgCost)}, last close {formatPrice(h.lastClose)}{h.stale
 			? ` on ${formatDate(h.lastPriceDate)}`
-			: ''}
+			: ''}{#if h.excess !== null}<span class="sm:hidden">
+				, <SignedValue value={h.excess} /> against the S&amp;P 500
+			</span>{/if}
 	</PositionDetails>
 {/if}

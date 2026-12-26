@@ -15,12 +15,13 @@
 	<Table.Header>
 		<Table.Row class="hover:bg-transparent">
 			<Table.Head class="pl-0">Position</Table.Head>
-			<Table.Head class="hidden text-right md:table-cell">Opened</Table.Head>
+			<Table.Head class="hidden text-right lg:table-cell">Opened</Table.Head>
 			<Table.Head class="text-right">Closed</Table.Head>
-			<Table.Head class="hidden text-right md:table-cell">Avg cost</Table.Head>
-			<Table.Head class="hidden text-right md:table-cell">Exit price</Table.Head>
+			<Table.Head class="hidden text-right lg:table-cell">Avg cost</Table.Head>
+			<Table.Head class="hidden text-right lg:table-cell">Exit price</Table.Head>
 			<Table.Head class="hidden text-right sm:table-cell">Profit</Table.Head>
-			<Table.Head class="pr-0 text-right">Change</Table.Head>
+			<Table.Head class="text-right max-sm:pr-0">Change</Table.Head>
+			<Table.Head class="hidden pr-0 text-right sm:table-cell">vs. S&amp;P 500</Table.Head>
 		</Table.Row>
 	</Table.Header>
 	<Table.Body>

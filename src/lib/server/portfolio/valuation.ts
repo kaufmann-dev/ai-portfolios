@@ -20,6 +20,8 @@ export interface ValuationInput {
 	actions: CorporateAction[];
 	/** Ordered trading sessions to value, starting at or before the first effective date. */
 	sessions: string[];
+	/** Ticker of the fund that every position is compared with. */
+	benchmark?: string;
 }
 
 export interface SeriesPoint {
@@ -47,6 +49,8 @@ export interface Holding {
 	weight: number;
 	/** Effective date of the rebalance that opened the position on its current side. */
 	openedOn: string;
+	/** Return of the position so far beyond the benchmark's; see `excessReturn`. */
+	excess: number | null;
 	stale: boolean;
 }
 
@@ -64,6 +68,8 @@ export interface ClosedPosition {
 	realizedPnl: number;
 	/** `realizedPnl` per dollar of shares bought or shorted into the position. */
 	realizedPct: number;
+	/** `realizedPct` beyond the benchmark's return; see `excessReturn`. */
+	excess: number | null;
 }
 
 export interface Metrics {
@@ -102,6 +108,10 @@ interface OpenPosition {
 	/** Dollars of shares bought or shorted into the position. */
 	invested: number;
 	realized: number;
+	/** Shares of the benchmark that these dollars would have bought instead. */
+	mirrorShares: number;
+	/** Dividends of those shares, and what they sold for whenever part of the position was closed. */
+	mirrorCash: number;
 }
 
 interface LastPrice {
@@ -113,6 +123,24 @@ const TRADING_DAYS_PER_YEAR = 252;
 
 function sign(side: Side): 1 | -1 {
 	return side === 'long' ? 1 : -1;
+}
+
+/** Closes part of a position in the benchmark as well, down to `shares` of the position's own. */
+function shrinkMirror(p: OpenPosition, shares: number, benchmarkClose: number): void {
+	const kept = p.mirrorShares * (shares / p.shares);
+	p.mirrorCash += (p.mirrorShares - kept) * benchmarkClose;
+	p.mirrorShares = kept;
+}
+
+/**
+ * Profit of a position per dollar put into it, beyond what the same dollars would have earned in the
+ * benchmark over the same time. Dividends count on both sides. For a short it is what the short
+ * earned beyond owning the benchmark. Null while the benchmark has no prices.
+ */
+function excessReturn(p: OpenPosition, pnl: number, benchmarkClose: number): number | null {
+	const mirrorPnl = p.mirrorCash + p.mirrorShares * benchmarkClose - p.invested;
+	const excess = (pnl - mirrorPnl) / p.invested;
+	return Number.isFinite(excess) ? excess : null;
 }
 
 export function valuePortfolio(input: ValuationInput): Valuation {
@@ -139,6 +167,7 @@ export function valuePortfolio(input: ValuationInput): Valuation {
 	let index = 1;
 	let cumPnl = 0;
 	let prevGross = 0;
+	let benchmarkClose = NaN;
 
 	const closeOn = (ticker: string, date: string) => input.bars.get(ticker)?.get(date);
 	const recordClose = (ticker: string, p: OpenPosition, price: number, day: string) =>
@@ -150,13 +179,23 @@ export function valuePortfolio(input: ValuationInput): Valuation {
 			avgCost: p.avgCost,
 			exitPrice: price,
 			realizedPnl: p.realized,
-			realizedPct: p.invested > 0 ? p.realized / p.invested : 0
+			realizedPct: p.invested > 0 ? p.realized / p.invested : 0,
+			excess: excessReturn(p, p.realized, benchmarkClose)
 		});
 
 	for (const day of sessions) {
 		let pnl = 0;
+		if (input.benchmark) benchmarkClose = closeOn(input.benchmark, day) ?? benchmarkClose;
 
 		for (const action of actionsByDate.get(day) ?? []) {
+			if (action.ticker === input.benchmark) {
+				for (const p of open.values()) {
+					if (action.splitFrom && action.splitTo) {
+						p.mirrorShares *= action.splitTo / action.splitFrom;
+					}
+					p.mirrorCash += p.mirrorShares * (action.cashAmount ?? 0);
+				}
+			}
 			const position = open.get(action.ticker);
 			if (!position) continue;
 			if (action.kind === 'split' && action.splitFrom && action.splitTo) {
@@ -188,6 +227,7 @@ export function valuePortfolio(input: ValuationInput): Valuation {
 			const price = last.get(ticker)?.close ?? position.avgCost;
 			position.realized +=
 				sign(position.side) * (position.shares - whole) * (price - position.avgCost);
+			shrinkMirror(position, whole, benchmarkClose);
 			position.shares = whole;
 			if (whole === 0) {
 				recordClose(ticker, position, price, day);
@@ -219,6 +259,7 @@ export function valuePortfolio(input: ValuationInput): Valuation {
 				if (kept >= prior.shares) continue;
 				const price = closeOn(ticker, day) ?? last.get(ticker)!.close;
 				prior.realized += sign(prior.side) * (prior.shares - kept) * (price - prior.avgCost);
+				shrinkMirror(prior, kept, benchmarkClose);
 				if (kept === 0) recordClose(ticker, prior, price, day);
 			}
 			const next = new Map<string, OpenPosition>();
@@ -240,7 +281,8 @@ export function valuePortfolio(input: ValuationInput): Valuation {
 						...prior,
 						shares: target.shares,
 						avgCost: (prior.shares * prior.avgCost + added * price) / (prior.shares + added),
-						invested: prior.invested + added * price
+						invested: prior.invested + added * price,
+						mirrorShares: prior.mirrorShares + (added * price) / benchmarkClose
 					});
 				} else {
 					next.set(target.ticker, {
@@ -249,7 +291,9 @@ export function valuePortfolio(input: ValuationInput): Valuation {
 						avgCost: price,
 						openedOn: day,
 						invested: target.shares * price,
-						realized: 0
+						realized: 0,
+						mirrorShares: (target.shares * price) / benchmarkClose,
+						mirrorCash: 0
 					});
 				}
 			}
@@ -285,6 +329,7 @@ export function valuePortfolio(input: ValuationInput): Valuation {
 			const price = last.get(ticker)!;
 			const s = sign(position.side);
 			const marketValue = position.shares * price.close;
+			const unrealizedPnl = s * position.shares * (price.close - position.avgCost);
 			return {
 				ticker,
 				side: position.side,
@@ -293,10 +338,11 @@ export function valuePortfolio(input: ValuationInput): Valuation {
 				lastClose: price.close,
 				lastPriceDate: price.date,
 				marketValue,
-				unrealizedPnl: s * position.shares * (price.close - position.avgCost),
+				unrealizedPnl,
 				unrealizedPct: position.avgCost > 0 ? s * (price.close / position.avgCost - 1) : 0,
 				weight: gross > 0 ? marketValue / gross : 0,
 				openedOn: position.openedOn,
+				excess: excessReturn(position, position.realized + unrealizedPnl, benchmarkClose),
 				stale: asOf !== null && price.date < asOf
 			};
 		})
