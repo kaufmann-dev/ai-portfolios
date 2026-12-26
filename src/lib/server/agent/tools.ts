@@ -215,8 +215,7 @@ export function reviewTools(portfolio: Portfolio, decide: (decision: Decision) =
 				'get_price_history',
 				'Prices of up to 20 U.S. stocks or ETFs through the latest close, adjusted for splits: ' +
 					'the close, the 52-week high and low, average closes over 20, 50, and 200 sessions, ' +
-					'the standard deviation of daily returns, the average daily dollar volume, and daily ' +
-					'bars. Add SPY or a sector ETF to measure a move against the market or its sector.',
+					'the standard deviation of daily returns, the average daily dollar volume, and daily bars.',
 				{
 					tickers: z.array(ticker).min(1).max(20),
 					sessions: z
@@ -237,13 +236,12 @@ export function reviewTools(portfolio: Portfolio, decide: (decision: Decision) =
 			),
 			tool(
 				'get_company_figures',
-				'Accounts, estimates, and valuation of up to 5 companies from Yahoo Finance: revenue, ' +
-					'profit, and cash flow of the last fiscal years and quarters, cash and debt, what ' +
-					'analysts expect and how that has changed, the last results against expectations, the ' +
-					'date of the next ones, the shares sold short, and price targets. Statements and ' +
-					'estimates of foreign companies are often in another currency than the share price. A ' +
-					'figure can be missing or wrong: confirm those a decision rests on in a release or ' +
-					'filing of the company.',
+				'Figures of up to 5 companies from Yahoo Finance: revenue, profit, and cash flow of the ' +
+					'last fiscal years and quarters, cash and debt, estimates and how they changed, the ' +
+					'last results against them, the date of the next ones, short interest, and price ' +
+					'targets. Statements and estimates of foreign companies are often in another currency ' +
+					'than the share price. A figure can be missing or wrong: confirm those a decision ' +
+					'rests on in a release or filing of the company.',
 				{ tickers: z.array(ticker).min(1).max(5) },
 				({ tickers }) => answer(async () => (await getCompanyFigures(tickers)).map(figuresOut)),
 				readOnly
@@ -254,7 +252,7 @@ export function reviewTools(portfolio: Portfolio, decide: (decision: Decision) =
 					'through the latest close. A move is a return over one or two sessions beyond that of ' +
 					"the benchmark, in standard deviations of the stock's daily returns beyond the " +
 					'benchmark over the 60 sessions before. Each stock appears once, with its largest ' +
-					'move, strongest first. Why it moved is for you to find out.',
+					'move, strongest first.',
 				{
 					sessions: z
 						.number()
@@ -424,26 +422,15 @@ export function reviewTools(portfolio: Portfolio, decide: (decision: Decision) =
 					'covers the 1,000 most traded U.S. companies. `sigma` is the difference from the other ' +
 					'companies of the industry in standard deviations of the usual difference, and ' +
 					'`worstDay` the day on which the share fell furthest behind them. ' +
-					'`announcements` are the Forms 8-K the company filed since the last session before the ' +
-					'fall, with a link to each; the reason for the fall may be among them, or in the news.',
+					'`announcements` are the Forms 8-K the company filed since the last session before the fall.',
 				{
 					min_sigma: z.number().min(1).max(10).default(2).describe('Smallest fall to list.'),
-					least_traded: z
-						.number()
-						.min(1)
-						.max(100)
-						.default(100)
-						.describe(
-							'Only this percentage of the companies, those whose shares are traded least for ' +
-								'the size of the company. 50 keeps half.'
-						),
 					limit: z.number().int().min(1).max(30).default(10)
 				},
 				(input) =>
 					answer(async () => {
 						const { asOf, companies } = await screenFalls({
 							minSigma: input.min_sigma,
-							leastTraded: input.least_traded / 100,
 							limit: input.limit
 						});
 						return {

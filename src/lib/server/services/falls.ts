@@ -21,8 +21,6 @@ const PARALLEL = 5;
 export interface FallOptions {
 	/** Smallest fall to list, in standard deviations. */
 	minSigma: number;
-	/** Only this fraction of the companies, those traded least for their size, such as 0.5. */
-	leastTraded: number;
 	limit: number;
 }
 
@@ -47,19 +45,11 @@ export async function screenFalls(
 		companies.map((c) => c.ticker),
 		sessions
 	);
-	const turnover = (c: Company) => c.dollarVolume / c.marketCap;
-	const priced = companies.filter((c) => c.close > MIN_PRICE);
-	const eligible = new Set(
-		priced
-			.toSorted((a, b) => turnover(a) - turnover(b))
-			.slice(0, Math.round(priced.length * options.leastTraded))
-			.map((c) => c.ticker)
-	);
 	const falls = measureFalls(
 		companies.map((c) => ({ ...c, closes: closes.get(c.ticker)! })),
 		OTHER_INDUSTRY
 	)
-		.filter((f) => f.sigma <= -options.minSigma && eligible.has(f.share.ticker))
+		.filter((f) => f.sigma <= -options.minSigma && f.share.close > MIN_PRICE)
 		.sort((a, b) => a.sigma - b.sigma);
 
 	/** The last session before the fall. News from then on may be its reason. */

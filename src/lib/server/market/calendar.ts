@@ -72,8 +72,6 @@ function observed(holiday: string): string {
 /** A day the exchange does not trade as usual. */
 export interface Exception {
 	date: string;
-	/** Such as `Thanksgiving`. */
-	name: string;
 	/** New York closing time of a shortened session, or null when the exchange is closed. */
 	closesAt: string | null;
 }
@@ -84,11 +82,6 @@ const exceptions = new Map<string, Exception>();
 export function setExceptions(days: Exception[]): void {
 	exceptions.clear();
 	for (const day of days) exceptions.set(day.date, day);
-}
-
-/** The announced reason why a day is closed or short. */
-export function closureName(iso: string): string | null {
-	return exceptions.get(iso)?.name ?? null;
 }
 
 const holidayCache = new Map<number, Set<string>>();
