@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { DEFAULT_MODEL, MODELS } from './models.js';
+import { DEFAULT_EFFORT, DEFAULT_MODEL, EFFORTS, MODELS } from './models.js';
 
 export const TICKER_PATTERN = /^[A-Z][A-Z0-9.-]{0,9}$/;
 
@@ -12,6 +12,7 @@ export const portfolioSchema = z.object({
 	name,
 	strategyId: z.number({ error: 'Choose a strategy.' }).int().positive('Choose a strategy.'),
 	model: z.enum(MODELS.map((m) => m.id)).default(DEFAULT_MODEL),
+	effort: z.enum(EFFORTS.map((e) => e.id)).default(DEFAULT_EFFORT),
 	size: z
 		.number({ error: 'Enter an amount.' })
 		.int('Enter whole dollars.')

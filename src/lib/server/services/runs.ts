@@ -79,7 +79,12 @@ export async function requestRun(portfolio: Portfolio): Promise<void> {
 	} else {
 		await db
 			.insert(runs)
-			.values({ portfolioId: portfolio.id, trigger: 'manual', model: portfolio.model })
+			.values({
+				portfolioId: portfolio.id,
+				trigger: 'manual',
+				model: portfolio.model,
+				effort: portfolio.effort
+			})
 			.onConflictDoNothing();
 	}
 }

@@ -1,4 +1,5 @@
 import { sql } from 'drizzle-orm';
+import type { Effort } from '../../models';
 import type { RunStep } from '../../runs';
 import {
 	boolean,
@@ -65,6 +66,8 @@ export const portfolios = pgTable('portfolios', {
 		.references(() => strategies.id, { onDelete: 'restrict' }),
 	/** Claude model that manages the portfolio. */
 	model: text('model').notNull(),
+	/** How much the model thinks. */
+	effort: text('effort').$type<Effort>().notNull().default('high'),
 	/** Dollars that a weight of 100% stands for. */
 	size: integer('size').notNull(),
 	/** Whether scheduled runs happen. */
@@ -140,6 +143,7 @@ export const runs = pgTable(
 		/** Earliest start of the next attempt while queued. */
 		notBefore: timestamp('not_before', { withTimezone: true }).defaultNow().notNull(),
 		model: text('model').notNull(),
+		effort: text('effort').$type<Effort>().notNull().default('high'),
 		/** The strategy text the review followed. */
 		strategyVersionId: integer('strategy_version_id').references(() => strategyVersions.id, {
 			onDelete: 'set null'

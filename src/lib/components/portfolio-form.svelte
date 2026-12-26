@@ -10,7 +10,7 @@
 	import * as NativeSelect from '#lib/components/ui/native-select/index.js';
 	import { Switch } from '#lib/components/ui/switch/index.js';
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
-	import { MODELS } from '#lib/models.js';
+	import { EFFORTS, MODELS } from '#lib/models.js';
 	import { portfolioSchema, type Cadence } from '#lib/schemas.js';
 
 	let {
@@ -82,27 +82,27 @@
 		</Form.Control>
 		<Form.FieldErrors />
 	</Form.Field>
+	<Form.Field {form} name="size">
+		<Form.Control>
+			{#snippet children({ props })}
+				<Form.Label>Size</Form.Label>
+				<InputGroup.Root>
+					<InputGroup.Addon>$</InputGroup.Addon>
+					<InputGroup.Input
+						{...props}
+						type="number"
+						inputmode="numeric"
+						bind:value={$formData.size}
+					/>
+				</InputGroup.Root>
+			{/snippet}
+		</Form.Control>
+		<Form.Description>
+			{existing ? 'A change applies from the next review on.' : 'The amount Claude invests.'}
+		</Form.Description>
+		<Form.FieldErrors />
+	</Form.Field>
 	<div class="grid gap-6 sm:grid-cols-2">
-		<Form.Field {form} name="size">
-			<Form.Control>
-				{#snippet children({ props })}
-					<Form.Label>Size</Form.Label>
-					<InputGroup.Root>
-						<InputGroup.Addon>$</InputGroup.Addon>
-						<InputGroup.Input
-							{...props}
-							type="number"
-							inputmode="numeric"
-							bind:value={$formData.size}
-						/>
-					</InputGroup.Root>
-				{/snippet}
-			</Form.Control>
-			<Form.Description>
-				{existing ? 'A change applies from the next review on.' : 'The amount Claude invests.'}
-			</Form.Description>
-			<Form.FieldErrors />
-		</Form.Field>
 		<Form.Field {form} name="model">
 			<Form.Control>
 				{#snippet children({ props })}
@@ -114,6 +114,20 @@
 					</NativeSelect.Root>
 				{/snippet}
 			</Form.Control>
+			<Form.FieldErrors />
+		</Form.Field>
+		<Form.Field {form} name="effort">
+			<Form.Control>
+				{#snippet children({ props })}
+					<Form.Label>Reasoning</Form.Label>
+					<NativeSelect.Root {...props} bind:value={$formData.effort} class="w-full">
+						{#each EFFORTS as effort (effort.id)}
+							<NativeSelect.Option value={effort.id}>{effort.name}</NativeSelect.Option>
+						{/each}
+					</NativeSelect.Root>
+				{/snippet}
+			</Form.Control>
+			<Form.Description>More takes longer and uses more of your Claude plan.</Form.Description>
 			<Form.FieldErrors />
 		</Form.Field>
 	</div>

@@ -120,6 +120,7 @@ function scheduledPortfolios() {
 		.select({
 			id: portfolios.id,
 			model: portfolios.model,
+			effort: portfolios.effort,
 			cadence: strategies.cadence,
 			done: sql<string | null>`max(${runs.session}) filter (where ${runs.status} = 'done')`,
 			failed: sql<
@@ -136,11 +137,11 @@ function scheduledPortfolios() {
 
 async function queueDue(session: string, now: Date): Promise<void> {
 	if (!isMorning(now)) return;
-	for (const { id, model, cadence, open, ...last } of await scheduledPortfolios()) {
+	for (const { id, model, effort, cadence, open, ...last } of await scheduledPortfolios()) {
 		if (open || !isDue(cadence, session, last)) continue;
 		await db
 			.insert(runs)
-			.values({ portfolioId: id, trigger: 'schedule', model, notBefore: now })
+			.values({ portfolioId: id, trigger: 'schedule', model, effort, notBefore: now })
 			.onConflictDoNothing();
 	}
 }
@@ -180,6 +181,7 @@ async function execute(run: Run, session: string, signal: AbortSignal): Promise<
 				session,
 				attempts,
 				model: portfolio.model,
+				effort: portfolio.effort,
 				strategyVersionId: strategy.versionId,
 				startedAt: now,
 				error: null,
@@ -196,10 +198,13 @@ async function execute(run: Run, session: string, signal: AbortSignal): Promise<
 			decisions: await pastDecisions(portfolio.id)
 		});
 		await db.update(runs).set({ prompt }).where(running);
-		console.info(`[runs] ${portfolio.slug}: attempt ${attempts} with ${portfolio.model}`);
+		console.info(
+			`[runs] ${portfolio.slug}: attempt ${attempts} with ${portfolio.model} (${portfolio.effort})`
+		);
 
 		costUsd = await runClaude({
 			model: portfolio.model,
+			effort: portfolio.effort,
 			system: SYSTEM_PROMPT,
 			prompt,
 			server: reviewTools(portfolio, async ({ rebalance, rationale }) => {

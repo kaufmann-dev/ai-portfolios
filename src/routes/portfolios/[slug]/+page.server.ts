@@ -1,6 +1,6 @@
 import type { ReviewEntry } from '#lib/components/portfolio/review-list.svelte';
 import { formatDay, summarizeOrders } from '#lib/format.js';
-import { modelName } from '#lib/models.js';
+import { modelWithEffort } from '#lib/models.js';
 import { wake } from '#lib/server/jobs/worker.js';
 import { failMessage, orErrorPage } from '#lib/server/responses.js';
 import {
@@ -57,7 +57,7 @@ export const load: PageServerLoad = async ({ params }) => {
 		portfolio: {
 			slug: portfolio.slug,
 			name: portfolio.name,
-			model: modelName(portfolio.model),
+			model: modelWithEffort(portfolio.model, portfolio.effort),
 			size: portfolio.size,
 			notes: portfolio.notes
 		},

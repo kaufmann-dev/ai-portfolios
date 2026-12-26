@@ -19,13 +19,13 @@ export const load: PageServerLoad = async ({ params }) => {
 		orErrorPage(getPortfolio(params.slug)),
 		listStrategies()
 	]);
-	const { name, slug, strategyId, size, notes, active } = portfolio;
+	const { name, slug, strategyId, effort, size, notes, active } = portfolio;
 	const model = portfolio.model as PortfolioInput['model'];
 	return {
 		portfolio: { name, slug },
 		strategies: strategies.map(({ id, name, cadence }) => ({ id, name, cadence })),
 		form: await superValidate(
-			{ name, strategyId, model, size, notes, active },
+			{ name, strategyId, model, effort, size, notes, active },
 			zod4(portfolioSchema),
 			{ errors: false }
 		)

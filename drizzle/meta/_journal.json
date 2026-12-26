@@ -92,6 +92,13 @@
       "when": 1798328388344,
       "tag": "0012_shorten_strategies_add_portfolios",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1798328830667,
+      "tag": "0013_add_reasoning",
+      "breakpoints": true
     }
   ]
 }

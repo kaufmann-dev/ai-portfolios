@@ -9,6 +9,7 @@ import {
 	type SDKMessage
 } from '@anthropic-ai/claude-agent-sdk';
 import { ANTHROPIC_API_KEY, CLAUDE_CODE_OAUTH_TOKEN } from '$app/env/private';
+import type { Effort } from '#lib/models.js';
 import type { RunStep } from '#lib/runs.js';
 
 /** Guards against a review that never comes to an end. */
@@ -67,6 +68,7 @@ const CREDITS_REQUIRED = {
 
 export interface ClaudeTask {
 	model: string;
+	effort: Effort;
 	system: string;
 	prompt: string;
 	/** The app's own tools. */
@@ -93,7 +95,7 @@ export async function runClaude(task: ClaudeTask): Promise<number> {
 			prompt: task.prompt,
 			options: {
 				model: task.model,
-				effort: 'high',
+				effort: task.effort,
 				systemPrompt: task.system,
 				tools: ['WebSearch', 'WebFetch'],
 				mcpServers: { [task.server.name]: task.server },
