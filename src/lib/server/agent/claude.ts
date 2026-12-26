@@ -58,6 +58,13 @@ const ERRORS: Record<SDKAssistantMessageError, { message: string; retry: boolean
 	cloud_credential_error: { message: 'Claude did not accept the sign-in.', retry: false }
 };
 
+/** Comes as a rate limit, but no waiting helps: the plan does not cover the model at all. */
+const CREDITS_REQUIRED = {
+	message:
+		'The Claude plan does not cover this model. Choose another one in the settings, or turn on usage credits on claude.ai.',
+	retry: false
+};
+
 export interface ClaudeTask {
 	model: string;
 	system: string;
@@ -133,11 +140,13 @@ async function follow(messages: AsyncIterable<SDKMessage>, task: ClaudeTask): Pr
 	const stepByTool = new Map<string, RunStep>();
 	let failure: { code: SDKAssistantMessageError; detail: string } | null = null;
 	let resetsAt: Date | null = null;
+	let creditsRequired = false;
 
 	for await (const message of messages) {
 		if (message.type === 'rate_limit_event') {
-			const { status, resetsAt: seconds } = message.rate_limit_info;
+			const { status, resetsAt: seconds, errorCode } = message.rate_limit_info;
 			resetsAt = status === 'rejected' && seconds ? new Date(seconds * 1000) : null;
+			creditsRequired = errorCode === 'credits_required';
 		} else if (message.type === 'assistant') {
 			const text = message.message.content
 				.flatMap((block) => (block.type === 'text' ? [block.text.trim()] : []))
@@ -167,8 +176,10 @@ async function follow(messages: AsyncIterable<SDKMessage>, task: ClaudeTask): Pr
 		} else if (message.type === 'result') {
 			const cost = message.total_cost_usd;
 			if (failure) {
-				const { message: text, retry } = ERRORS[failure.code] ?? ERRORS.unknown;
-				const known = failure.code === 'rate_limit' ? resetsAt : null;
+				const limited = failure.code === 'rate_limit';
+				const { message: text, retry } =
+					limited && creditsRequired ? CREDITS_REQUIRED : (ERRORS[failure.code] ?? ERRORS.unknown);
+				const known = limited ? resetsAt : null;
 				console.warn(`[claude] ${failure.code}: ${failure.detail}`);
 				throw new ClaudeError(text, retry, known, cost);
 			}
