@@ -24,7 +24,7 @@ import {
 	type DailyBar
 } from '../massive/client';
 import { recordClosure, syncCalendar } from './calendar';
-import { syncCompanies } from './companies';
+import { syncCompanies, syncFigures } from './companies';
 
 /** Massive's daily bars settle shortly after the close. */
 const SETTLE_MS = 30 * 60_000;
@@ -34,7 +34,7 @@ const CLOSURE_MS = 36 * 3_600_000;
 const CHUNK = 1000;
 /** Sessions of daily bars kept for price history and rankings: a year plus a margin. */
 export const HISTORY_SESSIONS = 260;
-/** Time the two long loads may take per refresh, so that they do not hold up the next close. */
+/** Time the long loads may take per refresh, so that they do not hold up the next close. */
 const LOAD_MS = 8 * 60_000;
 
 /** The outcome of the latest refresh, for the status page. */
@@ -63,6 +63,8 @@ async function refresh(now: Date): Promise<boolean> {
 		markExecuted,
 		syncTickers,
 		backfillHistory,
+		// Before the slow load of companies, which can use up the time.
+		syncFigures,
 		syncCompanies
 	]) {
 		try {

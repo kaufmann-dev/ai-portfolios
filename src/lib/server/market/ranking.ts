@@ -1,4 +1,5 @@
-/** Pure rankings of industries and companies by size, price momentum, and profitability. */
+/** Pure rankings of industries and companies by size, price, and reported figures. */
+import type { RecentFigures } from '../sec/figures';
 
 /** Sessions in a month. */
 export const MONTH_SESSIONS = 21;
@@ -15,10 +16,14 @@ export interface Company {
 	/** Split-adjusted closes 21 and 252 sessions before the latest, when it traded then. */
 	closeMonthAgo: number | null;
 	closeYearAgo: number | null;
+	/** Highest price in 252 sessions. */
+	high: number;
 	dollarVolume: number;
 	yearEnd: string | null;
 	netIncome: number | null;
 	equity: number | null;
+	/** The last twelve months it has reported. */
+	recent: RecentFigures | null;
 }
 
 /** One row per company: of several share classes, the most traded one. */
@@ -91,20 +96,72 @@ export function rankIndustries(
 		.map((g, i) => ({ rank: i + 1, ...g }));
 }
 
+/** What companies can be filtered and sorted by. The names say the unit, as Claude reads them. */
+export const FIGURES = [
+	'marketValueBillions',
+	'returnOnEquityPct',
+	'momentumPct',
+	'priceToEarnings',
+	'priceToSales',
+	'priceToFreeCashFlow',
+	'salesGrowthPct',
+	'profitGrowthPct',
+	'profitMarginPct',
+	'equityToAssetsPct',
+	'belowHighPct'
+] as const;
+export type Figure = (typeof FIGURES)[number];
+export type Figures = Record<Figure, number | null>;
+
+/** `a` per `b`; undefined if `b` is missing, zero, or negative, as is a price per loss. */
+const per = (a: number | null | undefined, b: number | null | undefined) =>
+	a != null && b != null && b > 0 ? a / b : null;
+const percent = (fraction: number | null) => (fraction === null ? null : fraction * 100);
+const growth = (now: number | null | undefined, before: number | null | undefined) => {
+	const ratio = per(now, before);
+	return ratio === null ? null : ratio - 1;
+};
+
+function figures(company: Company): Figures {
+	const { marketCap, recent } = company;
+	return {
+		marketValueBillions: marketCap / 1e9,
+		returnOnEquityPct: percent(returnOnEquity(company)),
+		momentumPct: percent(momentum(company)),
+		priceToEarnings: per(marketCap, recent?.profit),
+		priceToSales: per(marketCap, recent?.sales),
+		priceToFreeCashFlow: per(marketCap, recent?.freeCashFlow),
+		salesGrowthPct: percent(growth(recent?.sales, recent?.salesYearBefore)),
+		profitGrowthPct: percent(growth(recent?.profit, recent?.profitYearBefore)),
+		profitMarginPct: percent(per(recent?.profit, recent?.sales)),
+		equityToAssetsPct: percent(per(recent?.equity, recent?.assets)),
+		belowHighPct: percent(1 - company.close / company.high)
+	};
+}
+
+/** A company passes if its figure is known and within the limits. */
+export interface Filter {
+	figure: Figure;
+	min?: number;
+	max?: number;
+}
+
 export interface ScreenOptions {
 	/** Only the this many largest companies; ranks below are among them. */
 	withinLargest: number;
 	industry?: string;
 	/** Only this fraction of the companies with the highest return on equity, such as 0.2. */
 	mostProfitable?: number;
-	sortBy: 'size' | 'profitability' | 'momentum';
+	filters?: Filter[];
+	sortBy: Figure;
+	/** Highest first unless set. */
+	lowestFirst?: boolean;
 	limit: number;
 }
 
 export interface ScreenedCompany extends Company {
 	sizeRank: number;
-	momentum: number | null;
-	returnOnEquity: number | null;
+	figures: Figures;
 	/** Place by return on equity among the companies that have one. */
 	profitabilityRank: number | null;
 }
@@ -120,12 +177,11 @@ export function screenCompanies(
 		.map((c, i) => ({
 			...c,
 			sizeRank: i + 1,
-			momentum: momentum(c),
-			returnOnEquity: returnOnEquity(c)
+			figures: figures(c)
 		}));
 	const byProfit = universe
-		.filter((c) => c.returnOnEquity !== null)
-		.sort((a, b) => b.returnOnEquity! - a.returnOnEquity!);
+		.filter((c) => c.figures.returnOnEquityPct !== null)
+		.sort((a, b) => b.figures.returnOnEquityPct! - a.figures.returnOnEquityPct!);
 	const profitabilityRank = new Map(byProfit.map((c, i) => [c.ticker, i + 1]));
 	const profitable = options.mostProfitable
 		? new Set(
@@ -133,19 +189,22 @@ export function screenCompanies(
 			)
 		: null;
 
-	const key = {
-		size: (c: ScreenedCompany) => c.marketCap,
-		profitability: (c: ScreenedCompany) => c.returnOnEquity,
-		momentum: (c: ScreenedCompany) => c.momentum
-	}[options.sortBy];
+	const within = (c: { figures: Figures }) =>
+		(options.filters ?? []).every(({ figure, min = -Infinity, max = Infinity }) => {
+			const value = c.figures[figure];
+			return value !== null && value >= min && value <= max;
+		});
+	const key = (c: ScreenedCompany) => c.figures[options.sortBy];
+	const direction = options.lowestFirst ? -1 : 1;
 	const matches = universe
 		.map((c) => ({ ...c, profitabilityRank: profitabilityRank.get(c.ticker) ?? null }))
 		.filter(
 			(c) =>
 				key(c) !== null &&
 				(!options.industry || c.industry === options.industry) &&
-				(!profitable || profitable.has(c.ticker))
+				(!profitable || profitable.has(c.ticker)) &&
+				within(c)
 		)
-		.sort((a, b) => key(b)! - key(a)!);
+		.sort((a, b) => direction * (key(b)! - key(a)!));
 	return { matches: matches.length, companies: matches.slice(0, options.limit) };
 }

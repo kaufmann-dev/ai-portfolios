@@ -1,30 +1,8 @@
-/** Annual results and announcements from the SEC's free data. It allows ten requests a second. */
+/** Reported figures and announcements from the SEC's free data. It allows ten requests a second. */
+import type { Fact, Facts } from './figures';
 
 const BASE_URL = 'https://data.sec.gov';
 const TIMEOUT_MS = 30_000;
-const DAY_MS = 86_400_000;
-
-/** Profit of the company's shareholders, or of all owners where only that is reported. */
-const PROFIT_TAGS = ['NetIncomeLoss', 'ProfitLoss'];
-const EQUITY_TAGS = [
-	'StockholdersEquity',
-	'StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest'
-];
-
-/** One reported figure: a year's or quarter's profit, or the equity on one day. */
-export interface Fact {
-	start?: string;
-	end: string;
-	val: number;
-	form: string;
-	filed: string;
-}
-
-export interface AnnualResult {
-	yearEnd: string;
-	netIncome: number;
-	equity: number | null;
-}
 
 const fileName = (cik: number) => `CIK${String(cik).padStart(10, '0')}`;
 
@@ -40,44 +18,15 @@ async function get<T>(path: string): Promise<T | null> {
 	return (await response.json()) as T;
 }
 
-async function fetchFacts(cik: number, tag: string): Promise<Fact[]> {
-	const concept = await get<{ units: { USD?: Fact[] } }>(
-		`api/xbrl/companyconcept/${fileName(cik)}/us-gaap/${tag}.json`
-	);
-	return concept?.units.USD ?? [];
-}
-
-function isAnnual(fact: Fact): boolean {
-	if (!fact.start || !/^(10-K|20-F|40-F)/.test(fact.form)) return false;
-	const days = (Date.parse(fact.end) - Date.parse(fact.start)) / DAY_MS;
-	return days > 340 && days < 380;
-}
-
-/** The latest fact that satisfies `test`; of equal ones, the first list's and the last filed. */
-function latest(lists: Fact[][], test: (fact: Fact) => boolean): Fact | null {
-	let best: Fact | null = null;
-	for (const facts of lists) {
-		const [newest] = facts
-			.filter(test)
-			.sort((a, b) => b.end.localeCompare(a.end) || b.filed.localeCompare(a.filed));
-		if (newest && (!best || newest.end > best.end)) best = newest;
-	}
-	return best;
-}
-
-/** The latest fiscal year with a published profit, and the equity at its end. */
-export function latestResult(profits: Fact[][], equities: Fact[][]): AnnualResult | null {
-	const profit = latest(profits, isAnnual);
-	if (!profit) return null;
-	const equity = latest(equities, (fact) => fact.end === profit.end);
-	return { yearEnd: profit.end, netIncome: profit.val, equity: equity?.val ?? null };
-}
-
-/** A company's latest annual result, or null when it has not reported one in U.S. dollars. */
-export async function fetchAnnualResult(cik: number): Promise<AnnualResult | null> {
-	const profits = await Promise.all(PROFIT_TAGS.map((tag) => fetchFacts(cik, tag)));
-	const equities = await Promise.all(EQUITY_TAGS.map((tag) => fetchFacts(cik, tag)));
-	return latestResult(profits, equities);
+/** Everything a company has reported in U.S. dollars, or null if the SEC has no such data. */
+export async function fetchFacts(cik: number): Promise<Facts | null> {
+	const company = await get<{
+		facts: { 'us-gaap'?: Record<string, { units: { USD?: Fact[] } }> };
+	}>(`api/xbrl/companyfacts/${fileName(cik)}.json`);
+	const figures = company?.facts['us-gaap'];
+	return figures
+		? Object.fromEntries(Object.entries(figures).map(([tag, { units }]) => [tag, units.USD]))
+		: null;
 }
 
 /** A Form 8-K, with which companies publish results and other important news. */

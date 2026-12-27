@@ -1,11 +1,15 @@
-import { and, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, sql } from 'drizzle-orm';
 import { alias, type AnyPgColumn } from 'drizzle-orm/pg-core';
 import { db } from '../db';
 import { companies, dailyBars, tickers } from '../db/schema';
+import { addDays } from '../market/calendar';
 import { BENCHMARK, LIQUIDITY_SESSIONS, YEAR_SESSIONS } from '../market/history';
 import { industryOf } from '../market/industries';
 import { MONTH_SESSIONS, onePerCompany, type Company } from '../market/ranking';
 import { ServiceError } from './errors';
+
+/** Some companies report only once a year, and some have stopped. */
+const OUTDATED_DAYS = 400;
 
 /** The tracked companies at the latest close, largest first, one share class each. */
 export async function loadCompanies(): Promise<{ asOf: string; companies: Company[] }> {
@@ -35,6 +39,13 @@ export async function loadCompanies(): Promise<{ asOf: string; companies: Compan
 		.where(inArray(dailyBars.date, sessions.slice(0, LIQUIDITY_SESSIONS)))
 		.groupBy(dailyBars.ticker)
 		.as('volume');
+	const year = db
+		.select({ ticker: dailyBars.ticker, high: sql<number>`max(${dailyBars.high})`.as('year_high') })
+		.from(dailyBars)
+		.innerJoin(companies, eq(companies.ticker, dailyBars.ticker))
+		.where(gte(dailyBars.date, sessions[YEAR_SESSIONS - 1]))
+		.groupBy(dailyBars.ticker)
+		.as('year');
 	const at = (bars: { ticker: AnyPgColumn; date: AnyPgColumn }, date: string) =>
 		and(eq(bars.ticker, companies.ticker), eq(bars.date, date));
 	const rows = await db
@@ -48,25 +59,30 @@ export async function loadCompanies(): Promise<{ asOf: string; companies: Compan
 			close: latest.close,
 			closeMonthAgo: monthAgo.close,
 			closeYearAgo: yearAgo.close,
+			high: year.high,
 			dollarVolume: volume.average,
 			yearEnd: companies.yearEnd,
 			netIncome: companies.netIncome,
-			equity: companies.equity
+			equity: companies.equity,
+			recent: companies.recent
 		})
 		.from(companies)
 		.innerJoin(tickers, eq(tickers.ticker, companies.ticker))
 		.innerJoin(latest, at(latest, sessions[0]))
 		.innerJoin(volume, eq(volume.ticker, companies.ticker))
+		.innerJoin(year, eq(year.ticker, companies.ticker))
 		.leftJoin(priced, and(eq(priced.ticker, companies.ticker), eq(priced.date, companies.pricedOn)))
 		.leftJoin(monthAgo, at(monthAgo, sessions[MONTH_SESSIONS]))
 		.leftJoin(yearAgo, at(yearAgo, sessions[YEAR_SESSIONS]));
 
-	const list = rows.flatMap(({ sic, marketCap, pricedClose, ...row }): Company[] =>
+	const outdated = addDays(sessions[0], -OUTDATED_DAYS);
+	const list = rows.flatMap(({ sic, marketCap, pricedClose, recent, ...row }): Company[] =>
 		marketCap === null
 			? []
 			: [
 					{
 						...row,
+						recent: recent && recent.end >= outdated ? recent : null,
 						industry: industryOf(sic),
 						marketCap: marketCap * (pricedClose ? row.close / pricedClose : 1)
 					}

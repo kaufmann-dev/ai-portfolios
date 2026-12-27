@@ -63,8 +63,11 @@ Do not use frameworks or libraries just because they are installed. Keep optiona
   two instances run side by side, so only the one that holds a PostgreSQL advisory lock works.
 - `src/lib/server/jobs/refresh.ts` fetches market-wide grouped bars, splits, and dividends
   from Massive, one session at a time and in order, marks pending rebalances executed, mirrors the
-  listed-ticker list into `tickers` once per trading day, and keeps `companies` (size, industry, and
-  annual results of the 1,000 most traded companies, the latter from the SEC).
+  listed-ticker list into `tickers` once per trading day, and keeps `companies` (size and industry of
+  the 1,000 most traded companies from Massive, and their reported figures from the SEC).
+- `src/lib/server/sec/figures.ts` calculates sales, profit, and cash flow of the last twelve months
+  from what companies report. They label figures differently: check a change against the SEC files of
+  all companies, not a few. Debt is left out, because it cannot be added up reliably.
 - `runs` holds one row per review, including its retries. `src/lib/server/jobs/runs.ts` queues and
   executes them, one at a time. `src/lib/server/agent/claude.ts` gives Claude its own environment and
   no built-in tools except web search and fetch: never pass it `process.env`. A new tool in

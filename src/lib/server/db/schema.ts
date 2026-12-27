@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm';
 import type { Effort } from '../../models';
 import type { RunStep } from '../../runs';
+import type { RecentFigures } from '../sec/figures';
 import {
 	boolean,
 	check,
@@ -256,6 +257,10 @@ export const companies = pgTable('companies', {
 	/** Profit of that year and shareholders' equity at its end, in dollars. */
 	netIncome: doublePrecision('net_income'),
 	equity: doublePrecision('equity'),
-	/** When the row is due to be fetched again. */
-	refreshAfter: timestamp('refresh_after', { withTimezone: true }).notNull()
+	/** The last twelve months it has reported. */
+	recent: jsonb('recent').$type<RecentFigures>(),
+	/** When Massive's part of the row is due to be fetched again. */
+	refreshAfter: timestamp('refresh_after', { withTimezone: true }).notNull(),
+	/** The same for the SEC's part: the annual result and the last twelve months. */
+	figuresRefreshAfter: timestamp('figures_refresh_after', { withTimezone: true })
 });

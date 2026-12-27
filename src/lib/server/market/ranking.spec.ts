@@ -12,10 +12,12 @@ function company(ticker: string, values: Partial<Company> = {}): Company {
 		close: 10,
 		closeMonthAgo: 10,
 		closeYearAgo: 10,
+		high: 10,
 		dollarVolume: 1,
 		yearEnd: '2025-12-31',
 		netIncome: 10,
 		equity: 100,
+		recent: null,
 		...values
 	};
 }
@@ -75,7 +77,7 @@ describe('screenCompanies', () => {
 	it('ranks within the largest companies only', () => {
 		const { companies: found } = screenCompanies(companies, {
 			withinLargest: 4,
-			sortBy: 'profitability',
+			sortBy: 'returnOnEquityPct',
 			limit: 10
 		});
 		expect(found.map((c) => [c.ticker, c.sizeRank, c.profitabilityRank])).toEqual([
@@ -89,7 +91,7 @@ describe('screenCompanies', () => {
 		const { matches, companies: found } = screenCompanies(companies, {
 			withinLargest: 5,
 			mostProfitable: 0.4,
-			sortBy: 'size',
+			sortBy: 'marketValueBillions',
 			limit: 1
 		});
 		expect(matches).toBe(2);
@@ -100,9 +102,46 @@ describe('screenCompanies', () => {
 		const { companies: found } = screenCompanies(companies, {
 			withinLargest: 5,
 			industry: 'Banks',
-			sortBy: 'momentum',
+			sortBy: 'momentumPct',
 			limit: 5
 		});
 		expect(found.map((c) => c.ticker)).toEqual(['E']);
+	});
+
+	it('filters by figures, leaves out unknown ones, and sorts from the lowest', () => {
+		const recent = (sales: number, salesYearBefore: number, profit: number) => ({
+			end: '2026-09-30',
+			sales,
+			salesYearBefore,
+			profit,
+			profitYearBefore: null,
+			freeCashFlow: null,
+			equity: 40,
+			assets: 100
+		});
+		const { matches, companies: found } = screenCompanies(
+			[
+				company('CHEAP', { recent: recent(120, 100, 10), close: 7 }),
+				company('CHEAPER', { recent: recent(150, 100, 20) }),
+				company('SLOW', { recent: recent(101, 100, 25) }),
+				company('LOSS', { recent: recent(200, 100, -5) }),
+				company('UNKNOWN')
+			],
+			{
+				withinLargest: 10,
+				filters: [
+					{ figure: 'salesGrowthPct', min: 15 },
+					{ figure: 'priceToEarnings', max: 20 }
+				],
+				sortBy: 'priceToEarnings',
+				lowestFirst: true,
+				limit: 10
+			}
+		);
+		expect(matches).toBe(2);
+		expect(found.map((c) => c.ticker)).toEqual(['CHEAPER', 'CHEAP']);
+		expect(found[1].figures.belowHighPct).toBeCloseTo(30);
+		expect(found[1].figures).toMatchObject({ priceToEarnings: 10, equityToAssetsPct: 40 });
+		expect(found[1].figures.profitGrowthPct).toBeNull();
 	});
 });

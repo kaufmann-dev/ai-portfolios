@@ -6,7 +6,13 @@ import { TICKER_PATTERN } from '#lib/schemas.js';
 import { newYorkDate } from '../market/calendar';
 import { FALL_SESSIONS } from '../market/falls';
 import { INDUSTRY_NAMES, OTHER_INDUSTRY } from '../market/industries';
-import { rankIndustries, screenCompanies } from '../market/ranking';
+import {
+	FIGURES,
+	rankIndustries,
+	screenCompanies,
+	type Figure,
+	type Filter
+} from '../market/ranking';
 import { loadCompanies } from '../services/companies';
 import { ServiceError } from '../services/errors';
 import { screenFalls } from '../services/falls';
@@ -357,10 +363,14 @@ export const researchTools = [
 	),
 	tool(
 		'screen_companies',
-		'Lists large U.S. companies with market value, return on equity (profit of the latest ' +
-			"fiscal year per dollar of shareholders' equity at its end; none if the equity is " +
-			'negative), and momentum (return from twelve months ago to one month ago). `share` is ' +
-			"a company's part in percent of the market value of the companies listed.",
+		'Finds companies by their figures among the 1,000 most traded U.S. companies. Return on ' +
+			"equity is the profit of the latest fiscal year per dollar of shareholders' equity at " +
+			'its end; none if the equity is negative. Momentum is the return from twelve months ago ' +
+			'to one month ago. Sales, profit, and free cash flow are those of the twelve months to ' +
+			'`reportedTo`, growth is against the twelve months before, and ratios of the price to a ' +
+			'loss are missing. The figures come from SEC reports without a check by hand, and ' +
+			"one-off gains and purchases of companies distort them. `share` is a company's part in " +
+			'percent of the market value of the companies listed.',
 		{
 			within_largest: z
 				.number()
@@ -378,7 +388,22 @@ export const researchTools = [
 					'Only this percentage of them, those with the highest return on equity. 20 keeps a fifth.'
 				),
 			industry: z.enum(INDUSTRY_NAMES).optional(),
-			sort_by: z.enum(['size', 'profitability', 'momentum']).default('size'),
+			filters: z
+				.array(
+					z.object({
+						figure: z.enum(FIGURES),
+						min: z.number().optional(),
+						max: z.number().optional()
+					})
+				)
+				.max(FIGURES.length)
+				.default([])
+				.describe(
+					'Limits in the unit the name says. All must hold, and a company without the figure ' +
+						'is left out. belowHighPct is the distance from the 52-week high, 30 for 30% below it.'
+				),
+			sort_by: z.enum(['size', ...FIGURES]).default('size'),
+			order: z.enum(['highest', 'lowest']).default('highest').describe('Which come first.'),
 			limit: z.number().int().min(1).max(200).default(30)
 		},
 		(input) =>
@@ -388,7 +413,9 @@ export const researchTools = [
 					withinLargest: input.within_largest,
 					mostProfitable: input.most_profitable && input.most_profitable / 100,
 					industry: input.industry,
-					sortBy: input.sort_by,
+					filters: input.filters,
+					sortBy: input.sort_by === 'size' ? 'marketValueBillions' : input.sort_by,
+					lowestFirst: input.order === 'lowest',
 					limit: input.limit
 				});
 				return {
@@ -399,13 +426,12 @@ export const researchTools = [
 						name: c.name,
 						industry: c.industry,
 						sizeRank: c.sizeRank,
-						marketValueBillions: billions(c.marketCap),
 						share: c.share,
 						profitabilityRank: c.profitabilityRank,
-						returnOnEquityPct: percent(c.returnOnEquity),
-						profitBillions: billions(c.netIncome),
 						fiscalYearEnd: c.yearEnd,
-						momentumPct: percent(c.momentum)
+						profitBillions: billions(c.netIncome),
+						reportedTo: c.recent?.end ?? null,
+						...Object.fromEntries(FIGURES.map((name) => [name, round(c.figures[name], 2)]))
 					}))
 				};
 			}),
@@ -558,6 +584,26 @@ function withShares<T extends { marketCap: number }>(companies: T[]): (T & { sha
 	return companies.map((c) => ({ ...c, share: Number(((c.marketCap / total) * 100).toFixed(2)) }));
 }
 
+const FIGURE_NAMES: Record<Figure, string> = {
+	marketValueBillions: 'market value in billions',
+	returnOnEquityPct: 'return on equity in %',
+	momentumPct: 'momentum in %',
+	priceToEarnings: 'price to earnings',
+	priceToSales: 'price to sales',
+	priceToFreeCashFlow: 'price to free cash flow',
+	salesGrowthPct: 'sales growth in %',
+	profitGrowthPct: 'profit growth in %',
+	profitMarginPct: 'profit margin in %',
+	equityToAssetsPct: 'equity to assets in %',
+	belowHighPct: 'distance from the 52-week high in %'
+};
+
+function describeFilter({ figure, min, max }: Filter): string {
+	const name = FIGURE_NAMES[figure] ?? figure;
+	if (min !== undefined && max !== undefined) return `${name} ${min} to ${max}`;
+	return max !== undefined ? `${name} up to ${max}` : `${name} from ${min ?? 0}`;
+}
+
 /** A tool call in words, for the page of the run. */
 export function describeStep(
 	name: string,
@@ -580,9 +626,11 @@ export function describeStep(
 			return {
 				kind: 'data',
 				text: [
-					`Companies by ${input.sort_by ?? 'size'}`,
+					`Companies by ${FIGURE_NAMES[input.sort_by as Figure] ?? 'size'}`,
+					input.order === 'lowest' && 'lowest first',
 					input.industry,
-					input.most_profitable && `most profitable ${input.most_profitable}%`
+					input.most_profitable && `most profitable ${input.most_profitable}%`,
+					...(Array.isArray(input.filters) ? (input.filters as Filter[]).map(describeFilter) : [])
 				]
 					.filter(Boolean)
 					.join(', ')
