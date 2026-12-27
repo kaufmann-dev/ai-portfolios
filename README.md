@@ -29,7 +29,7 @@ against the S&P 500.
 ## Development
 
 Requires Node 26, pnpm 12, and PostgreSQL (locally, database `ai_portfolios` in the Podman container
-`postgres-sveltekit`). Pending Drizzle migrations run automatically when the server starts.
+`ai-portfolios-postgres` on port 5443). Pending Drizzle migrations run automatically when the server starts.
 
 ```bash
 pnpm install
