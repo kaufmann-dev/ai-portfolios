@@ -2,7 +2,7 @@
 
 [How It Works](#how-it-works) · [Development](#development) ·
 [Environment Variables](#environment-variables) · [Authentication Setup](#authentication-setup) ·
-[Coolify Deployment](#coolify-deployment) · [AGENTS.md][agents-md]
+[MCP Server](#mcp-server) · [Coolify Deployment](#coolify-deployment) · [AGENTS.md][agents-md]
 
 A private web application in which Claude manages stock portfolios by your strategies. After the
 market closes, it reviews each portfolio that is due, looks up what it needs, and places orders that
@@ -75,6 +75,13 @@ signed-in user sees all portfolios.
 - Logout Callback URL: `/login`
 - Environment variables: `POCKET_ID_ISSUER`, `POCKET_ID_CLIENT_ID`, `POCKET_ID_CLIENT_SECRET`,
   `BETTER_AUTH_SECRET`, and `ORIGIN` (all required)
+
+## MCP Server
+
+AI apps such as claude.ai can manage the app at `<ORIGIN>/mcp`: write strategies, set up portfolios,
+start reviews, and evaluate the results. They cannot trade; only the reviews inside the app do. Add
+the address as a custom connector, sign in with Pocket ID, and approve the access. **Connected apps**
+in the account menu shows the address and disconnects apps.
 
 ## Coolify Deployment
 

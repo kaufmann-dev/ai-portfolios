@@ -3,6 +3,7 @@
 	import { page } from '$app/state';
 	import { toggleMode } from 'mode-watcher';
 	import CircleUser from '@lucide/svelte/icons/circle-user';
+	import Plug from '@lucide/svelte/icons/plug';
 	import LogOut from '@lucide/svelte/icons/log-out';
 	import SunMoon from '@lucide/svelte/icons/sun-moon';
 	import { authClient } from '#lib/auth-client.js';
@@ -60,6 +61,14 @@
 				{user.email}
 			</DropdownMenu.Label>
 			<DropdownMenu.Separator />
+			<DropdownMenu.Item>
+				{#snippet child({ props })}
+					<a {...props} href={resolve('/connections')}>
+						<Plug />
+						Connected apps
+					</a>
+				{/snippet}
+			</DropdownMenu.Item>
 			<DropdownMenu.Item onSelect={toggleMode}>
 				<SunMoon />
 				Toggle theme

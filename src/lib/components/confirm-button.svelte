@@ -11,7 +11,8 @@
 		description,
 		action,
 		confirm,
-		keep
+		keep,
+		fields = {}
 	}: {
 		label: string;
 		title: string;
@@ -19,6 +20,8 @@
 		action: string;
 		confirm: string;
 		keep: string;
+		/** Hidden fields of the form. */
+		fields?: Record<string, string>;
 	} = $props();
 </script>
 
@@ -34,6 +37,9 @@
 		<AlertDialog.Footer>
 			<AlertDialog.Cancel>{keep}</AlertDialog.Cancel>
 			<form method="POST" {action} class="contents" {@attach fromAction(enhance)}>
+				{#each Object.entries(fields) as [name, value] (name)}
+					<input type="hidden" {name} {value} />
+				{/each}
 				<AlertDialog.Action type="submit" variant="destructive-final">{confirm}</AlertDialog.Action>
 			</form>
 		</AlertDialog.Footer>

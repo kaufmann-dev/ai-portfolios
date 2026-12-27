@@ -203,260 +203,265 @@ const ticker = z
 	.transform((t) => t.toUpperCase())
 	.pipe(z.string().regex(TICKER_PATTERN, 'Not a valid ticker symbol.'));
 
+const readOnly = { annotations: { readOnlyHint: true } };
+
+/** What Claude can look up during a review. */
+export const researchTools = [
+	tool(
+		'get_price_history',
+		'Prices of up to 20 U.S. stocks or ETFs through the latest close, adjusted for splits: ' +
+			'the close, the 52-week high and low, average closes over 20, 50, and 200 sessions, ' +
+			'the standard deviation of daily returns, the average daily dollar volume, and daily bars.',
+		{
+			tickers: z.array(ticker).min(1).max(20),
+			sessions: z
+				.number()
+				.int()
+				.min(0)
+				.max(260)
+				.default(20)
+				.describe('How many of the latest daily bars to include; 0 for the summary only.')
+		},
+		({ tickers, sessions }) =>
+			answer(async () => {
+				const names = await tickerNames(tickers);
+				const histories = await getPriceHistory(tickers, sessions);
+				return histories.map((h) => historyOut(h, names.get(h.ticker)));
+			}),
+		readOnly
+	),
+	tool(
+		'get_company_figures',
+		'Figures of up to 5 companies from Yahoo Finance: revenue, profit, and cash flow of the ' +
+			'last fiscal years and quarters, cash and debt, estimates and how they changed, the ' +
+			'last results against them, the date of the next ones, short interest, and price ' +
+			'targets. Statements and estimates of foreign companies are often in another currency ' +
+			'than the share price. A figure can be missing or wrong: confirm those a decision ' +
+			'rests on in a release or filing of the company.',
+		{ tickers: z.array(ticker).min(1).max(5) },
+		({ tickers }) => answer(async () => (await getCompanyFigures(tickers)).map(figuresOut)),
+		readOnly
+	),
+	tool(
+		'screen_movers',
+		'Finds unusually large recent moves among all U.S.-listed common stocks and ADRs, ' +
+			'through the latest close. A move is a return over one or two sessions beyond that of ' +
+			"the benchmark, in standard deviations of the stock's daily returns beyond the " +
+			'benchmark over the 60 sessions before. Each stock appears once, with its largest ' +
+			'move, strongest first.',
+		{
+			sessions: z
+				.number()
+				.int()
+				.min(1)
+				.max(20)
+				.default(10)
+				.describe('Only moves that ended within this many of the latest sessions.'),
+			min_sigma: z.number().min(1).max(20).default(2).describe('Smallest move to list.'),
+			direction: z.enum(['up', 'down', 'both']).default('both'),
+			benchmark: ticker
+				.default('SPY')
+				.describe('ETF the moves are measured against: SPY, or a sector ETF.'),
+			min_price: z.number().min(0).default(5).describe('Smallest latest close.'),
+			min_dollar_volume: z
+				.number()
+				.min(0)
+				.default(10_000_000)
+				.describe('Smallest average daily dollar volume over 20 sessions.'),
+			limit: z.number().int().min(1).max(200).default(50)
+		},
+		(input) =>
+			answer(async () => {
+				const result = await screenMovers({
+					sessions: input.sessions,
+					minSigma: input.min_sigma,
+					direction: input.direction,
+					benchmark: input.benchmark,
+					minPrice: input.min_price,
+					minDollarVolume: input.min_dollar_volume,
+					limit: input.limit
+				});
+				return {
+					asOf: result.asOf,
+					benchmark: result.benchmark,
+					movesSince: result.windowFrom,
+					matches: result.matches,
+					movers: result.movers.map((m) => ({
+						ticker: m.ticker,
+						name: m.name,
+						moveEnded: m.eventDate,
+						moveSessions: m.eventSessions,
+						movePct: percent(m.move),
+						beyondBenchmarkPct: percent(m.excess),
+						sigma: round(m.sigma, 2),
+						dailyVolatilityPct: percent(m.dailyVolatility),
+						moveHigh: price(m.eventHigh),
+						moveLow: price(m.eventLow),
+						moveClose: price(m.eventClose),
+						close: price(m.close),
+						sinceMovePct: percent(m.sinceEvent),
+						dollarVolume20Millions: millions(m.avgDollarVolume20)
+					}))
+				};
+			}),
+		readOnly
+	),
+	tool(
+		'rank_industries',
+		'Ranks the largest U.S. industries by momentum: the return of all their companies ' +
+			'together, weighted by market value, from twelve months ago to one month ago. For ' +
+			'each industry it lists the largest companies with `share`, their part in percent of ' +
+			'the market value of the companies listed.',
+		{
+			industries: z
+				.number()
+				.int()
+				.min(5)
+				.max(48)
+				.default(30)
+				.describe('How many of the largest industries to rank.'),
+			companies: z
+				.number()
+				.int()
+				.min(1)
+				.max(10)
+				.default(3)
+				.describe('How many of the largest companies to list per industry.')
+		},
+		(input) =>
+			answer(async () => {
+				const { asOf, companies } = await loadCompanies();
+				const ranked = rankIndustries(companies, {
+					count: input.industries,
+					members: input.companies,
+					exclude: OTHER_INDUSTRY
+				});
+				return {
+					asOf,
+					industries: ranked.map((r) => ({
+						rank: r.rank,
+						industry: r.industry,
+						momentumPct: percent(r.momentum),
+						companies: r.companies,
+						marketValueBillions: billions(r.marketCap),
+						largest: withShares(r.largest).map((c) => ({
+							ticker: c.ticker,
+							name: c.name,
+							marketValueBillions: billions(c.marketCap),
+							share: c.share
+						}))
+					}))
+				};
+			}),
+		readOnly
+	),
+	tool(
+		'screen_companies',
+		'Lists large U.S. companies with market value, return on equity (profit of the latest ' +
+			"fiscal year per dollar of shareholders' equity at its end; none if the equity is " +
+			'negative), and momentum (return from twelve months ago to one month ago). `share` is ' +
+			"a company's part in percent of the market value of the companies listed.",
+		{
+			within_largest: z
+				.number()
+				.int()
+				.min(10)
+				.max(900)
+				.default(500)
+				.describe('Only the this many largest companies.'),
+			most_profitable: z
+				.number()
+				.min(1)
+				.max(100)
+				.optional()
+				.describe(
+					'Only this percentage of them, those with the highest return on equity. 20 keeps a fifth.'
+				),
+			industry: z.enum(INDUSTRY_NAMES).optional(),
+			sort_by: z.enum(['size', 'profitability', 'momentum']).default('size'),
+			limit: z.number().int().min(1).max(200).default(30)
+		},
+		(input) =>
+			answer(async () => {
+				const { asOf, companies } = await loadCompanies();
+				const result = screenCompanies(companies, {
+					withinLargest: input.within_largest,
+					mostProfitable: input.most_profitable && input.most_profitable / 100,
+					industry: input.industry,
+					sortBy: input.sort_by,
+					limit: input.limit
+				});
+				return {
+					asOf,
+					matches: result.matches,
+					companies: withShares(result.companies).map((c) => ({
+						ticker: c.ticker,
+						name: c.name,
+						industry: c.industry,
+						sizeRank: c.sizeRank,
+						marketValueBillions: billions(c.marketCap),
+						share: c.share,
+						profitabilityRank: c.profitabilityRank,
+						returnOnEquityPct: percent(c.returnOnEquity),
+						profitBillions: billions(c.netIncome),
+						fiscalYearEnd: c.yearEnd,
+						momentumPct: percent(c.momentum)
+					}))
+				};
+			}),
+		readOnly
+	),
+	tool(
+		'screen_falls',
+		`Finds companies whose shares did much worse than the rest of their industry over the ` +
+			`latest ${FALL_SESSIONS} sessions although they published no results, worst first. It ` +
+			'covers the 1,000 most traded U.S. companies. `sigma` is the difference from the other ' +
+			'companies of the industry in standard deviations of the usual difference, and ' +
+			'`worstDay` the day on which the share fell furthest behind them. ' +
+			'`announcements` are the Forms 8-K the company filed since the last session before the fall.',
+		{
+			min_sigma: z.number().min(1).max(10).default(2).describe('Smallest fall to list.'),
+			limit: z.number().int().min(1).max(30).default(10)
+		},
+		(input) =>
+			answer(async () => {
+				const { asOf, companies } = await screenFalls({
+					minSigma: input.min_sigma,
+					limit: input.limit
+				});
+				return {
+					asOf,
+					companies: companies.map(({ share: c, ...fall }) => ({
+						ticker: c.ticker,
+						name: c.name,
+						industry: c.industry,
+						sigma: round(fall.sigma, 2),
+						changePct: percent(fall.change),
+						industryChangePct: percent(fall.industryChange),
+						worstDay: { date: fall.worstDay, changePct: percent(fall.worst.change) },
+						close: price(c.close),
+						marketValueBillions: billions(c.marketCap),
+						dollarVolume20Millions: millions(c.dollarVolume),
+						lastResults: newYorkDate(fall.lastResults),
+						announcements: fall.announcements.map((a) => ({
+							date: newYorkDate(a.at),
+							about: a.items.flatMap((item) => FORM_8K_ITEMS[item] ?? []),
+							url: a.url
+						}))
+					}))
+				};
+			}),
+		readOnly
+	)
+];
+
 /** The tools for one review. `decide` records each decision; a later one replaces an earlier. */
 export function reviewTools(portfolio: Portfolio, decide: (decision: Decision) => Promise<void>) {
-	const readOnly = { annotations: { readOnlyHint: true } };
-
 	return createSdkMcpServer({
 		name: SERVER,
 		alwaysLoad: true,
 		tools: [
-			tool(
-				'get_price_history',
-				'Prices of up to 20 U.S. stocks or ETFs through the latest close, adjusted for splits: ' +
-					'the close, the 52-week high and low, average closes over 20, 50, and 200 sessions, ' +
-					'the standard deviation of daily returns, the average daily dollar volume, and daily bars.',
-				{
-					tickers: z.array(ticker).min(1).max(20),
-					sessions: z
-						.number()
-						.int()
-						.min(0)
-						.max(260)
-						.default(20)
-						.describe('How many of the latest daily bars to include; 0 for the summary only.')
-				},
-				({ tickers, sessions }) =>
-					answer(async () => {
-						const names = await tickerNames(tickers);
-						const histories = await getPriceHistory(tickers, sessions);
-						return histories.map((h) => historyOut(h, names.get(h.ticker)));
-					}),
-				readOnly
-			),
-			tool(
-				'get_company_figures',
-				'Figures of up to 5 companies from Yahoo Finance: revenue, profit, and cash flow of the ' +
-					'last fiscal years and quarters, cash and debt, estimates and how they changed, the ' +
-					'last results against them, the date of the next ones, short interest, and price ' +
-					'targets. Statements and estimates of foreign companies are often in another currency ' +
-					'than the share price. A figure can be missing or wrong: confirm those a decision ' +
-					'rests on in a release or filing of the company.',
-				{ tickers: z.array(ticker).min(1).max(5) },
-				({ tickers }) => answer(async () => (await getCompanyFigures(tickers)).map(figuresOut)),
-				readOnly
-			),
-			tool(
-				'screen_movers',
-				'Finds unusually large recent moves among all U.S.-listed common stocks and ADRs, ' +
-					'through the latest close. A move is a return over one or two sessions beyond that of ' +
-					"the benchmark, in standard deviations of the stock's daily returns beyond the " +
-					'benchmark over the 60 sessions before. Each stock appears once, with its largest ' +
-					'move, strongest first.',
-				{
-					sessions: z
-						.number()
-						.int()
-						.min(1)
-						.max(20)
-						.default(10)
-						.describe('Only moves that ended within this many of the latest sessions.'),
-					min_sigma: z.number().min(1).max(20).default(2).describe('Smallest move to list.'),
-					direction: z.enum(['up', 'down', 'both']).default('both'),
-					benchmark: ticker
-						.default('SPY')
-						.describe('ETF the moves are measured against: SPY, or a sector ETF.'),
-					min_price: z.number().min(0).default(5).describe('Smallest latest close.'),
-					min_dollar_volume: z
-						.number()
-						.min(0)
-						.default(10_000_000)
-						.describe('Smallest average daily dollar volume over 20 sessions.'),
-					limit: z.number().int().min(1).max(200).default(50)
-				},
-				(input) =>
-					answer(async () => {
-						const result = await screenMovers({
-							sessions: input.sessions,
-							minSigma: input.min_sigma,
-							direction: input.direction,
-							benchmark: input.benchmark,
-							minPrice: input.min_price,
-							minDollarVolume: input.min_dollar_volume,
-							limit: input.limit
-						});
-						return {
-							asOf: result.asOf,
-							benchmark: result.benchmark,
-							movesSince: result.windowFrom,
-							matches: result.matches,
-							movers: result.movers.map((m) => ({
-								ticker: m.ticker,
-								name: m.name,
-								moveEnded: m.eventDate,
-								moveSessions: m.eventSessions,
-								movePct: percent(m.move),
-								beyondBenchmarkPct: percent(m.excess),
-								sigma: round(m.sigma, 2),
-								dailyVolatilityPct: percent(m.dailyVolatility),
-								moveHigh: price(m.eventHigh),
-								moveLow: price(m.eventLow),
-								moveClose: price(m.eventClose),
-								close: price(m.close),
-								sinceMovePct: percent(m.sinceEvent),
-								dollarVolume20Millions: millions(m.avgDollarVolume20)
-							}))
-						};
-					}),
-				readOnly
-			),
-			tool(
-				'rank_industries',
-				'Ranks the largest U.S. industries by momentum: the return of all their companies ' +
-					'together, weighted by market value, from twelve months ago to one month ago. For ' +
-					'each industry it lists the largest companies with `share`, their part in percent of ' +
-					'the market value of the companies listed.',
-				{
-					industries: z
-						.number()
-						.int()
-						.min(5)
-						.max(48)
-						.default(30)
-						.describe('How many of the largest industries to rank.'),
-					companies: z
-						.number()
-						.int()
-						.min(1)
-						.max(10)
-						.default(3)
-						.describe('How many of the largest companies to list per industry.')
-				},
-				(input) =>
-					answer(async () => {
-						const { asOf, companies } = await loadCompanies();
-						const ranked = rankIndustries(companies, {
-							count: input.industries,
-							members: input.companies,
-							exclude: OTHER_INDUSTRY
-						});
-						return {
-							asOf,
-							industries: ranked.map((r) => ({
-								rank: r.rank,
-								industry: r.industry,
-								momentumPct: percent(r.momentum),
-								companies: r.companies,
-								marketValueBillions: billions(r.marketCap),
-								largest: withShares(r.largest).map((c) => ({
-									ticker: c.ticker,
-									name: c.name,
-									marketValueBillions: billions(c.marketCap),
-									share: c.share
-								}))
-							}))
-						};
-					}),
-				readOnly
-			),
-			tool(
-				'screen_companies',
-				'Lists large U.S. companies with market value, return on equity (profit of the latest ' +
-					"fiscal year per dollar of shareholders' equity at its end; none if the equity is " +
-					'negative), and momentum (return from twelve months ago to one month ago). `share` is ' +
-					"a company's part in percent of the market value of the companies listed.",
-				{
-					within_largest: z
-						.number()
-						.int()
-						.min(10)
-						.max(900)
-						.default(500)
-						.describe('Only the this many largest companies.'),
-					most_profitable: z
-						.number()
-						.min(1)
-						.max(100)
-						.optional()
-						.describe(
-							'Only this percentage of them, those with the highest return on equity. 20 keeps a fifth.'
-						),
-					industry: z.enum(INDUSTRY_NAMES).optional(),
-					sort_by: z.enum(['size', 'profitability', 'momentum']).default('size'),
-					limit: z.number().int().min(1).max(200).default(30)
-				},
-				(input) =>
-					answer(async () => {
-						const { asOf, companies } = await loadCompanies();
-						const result = screenCompanies(companies, {
-							withinLargest: input.within_largest,
-							mostProfitable: input.most_profitable && input.most_profitable / 100,
-							industry: input.industry,
-							sortBy: input.sort_by,
-							limit: input.limit
-						});
-						return {
-							asOf,
-							matches: result.matches,
-							companies: withShares(result.companies).map((c) => ({
-								ticker: c.ticker,
-								name: c.name,
-								industry: c.industry,
-								sizeRank: c.sizeRank,
-								marketValueBillions: billions(c.marketCap),
-								share: c.share,
-								profitabilityRank: c.profitabilityRank,
-								returnOnEquityPct: percent(c.returnOnEquity),
-								profitBillions: billions(c.netIncome),
-								fiscalYearEnd: c.yearEnd,
-								momentumPct: percent(c.momentum)
-							}))
-						};
-					}),
-				readOnly
-			),
-			tool(
-				'screen_falls',
-				`Finds companies whose shares did much worse than the rest of their industry over the ` +
-					`latest ${FALL_SESSIONS} sessions although they published no results, worst first. It ` +
-					'covers the 1,000 most traded U.S. companies. `sigma` is the difference from the other ' +
-					'companies of the industry in standard deviations of the usual difference, and ' +
-					'`worstDay` the day on which the share fell furthest behind them. ' +
-					'`announcements` are the Forms 8-K the company filed since the last session before the fall.',
-				{
-					min_sigma: z.number().min(1).max(10).default(2).describe('Smallest fall to list.'),
-					limit: z.number().int().min(1).max(30).default(10)
-				},
-				(input) =>
-					answer(async () => {
-						const { asOf, companies } = await screenFalls({
-							minSigma: input.min_sigma,
-							limit: input.limit
-						});
-						return {
-							asOf,
-							companies: companies.map(({ share: c, ...fall }) => ({
-								ticker: c.ticker,
-								name: c.name,
-								industry: c.industry,
-								sigma: round(fall.sigma, 2),
-								changePct: percent(fall.change),
-								industryChangePct: percent(fall.industryChange),
-								worstDay: { date: fall.worstDay, changePct: percent(fall.worst.change) },
-								close: price(c.close),
-								marketValueBillions: billions(c.marketCap),
-								dollarVolume20Millions: millions(c.dollarVolume),
-								lastResults: newYorkDate(fall.lastResults),
-								announcements: fall.announcements.map((a) => ({
-									date: newYorkDate(a.at),
-									about: a.items.flatMap((item) => FORM_8K_ITEMS[item] ?? []),
-									url: a.url
-								}))
-							}))
-						};
-					}),
-				readOnly
-			),
+			...researchTools,
 			tool(
 				'submit_portfolio',
 				'Submits the complete new portfolio. Holdings you leave out are closed. It fills at the ' +

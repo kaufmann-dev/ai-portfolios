@@ -34,7 +34,9 @@ pnpm drizzle-kit migrate     # Execute migrations
 - **Icons**: `@lucide/svelte`
 - **Theme**: `mode-watcher`
 - **Database**: Drizzle with PostgreSQL
-- **Auth**: Better Auth with `genericOAuth` (Pocket ID sign-in)
+- **Auth**: Better Auth with `genericOAuth` (Pocket ID sign-in), and `@better-auth/mcp` and
+  `@better-auth/cimd` for the sign-in of connected apps
+- **MCP**: `@modelcontextprotocol/server` at `/mcp`
 - **Agent**: Claude Agent SDK, which starts Claude Code as a child process of the app
 - **Charts**: LayerChart through the shadcn-svelte `chart` component
 - **Forms**: Superforms and Zod
@@ -77,6 +79,11 @@ Do not use frameworks or libraries just because they are installed. Keep optiona
 - `yahoo/client.ts` reads company figures from Yahoo Finance's website. That is unofficial and can
   fail at any time, so nothing but Claude's tool `get_company_figures` may depend on it. Yahoo's
   enterprise value and price-to-book mix two currencies for many foreign companies: do not use them.
+- `src/lib/server/mcp/tools.ts` are the tools for connected apps such as claude.ai. They manage and
+  evaluate, and must never place, change, or cancel orders. Update them when a setting or a figure
+  is added to the interface.
+- `hooks.server.ts` replaces SvelteKit's CSRF check, because connected apps post forms from other
+  origins to `/api/auth/*`, and sends `/.well-known/*` to Better Auth.
 - `auth` is created by `initAuth()` in the server `init` hook after migrations, because it fetches
   Pocket ID discovery on creation; never construct it at import time.
 - Better Auth tables live in `src/lib/server/db/auth-schema.ts`, generated with `npx auth generate`.
