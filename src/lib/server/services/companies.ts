@@ -10,6 +10,8 @@ import { ServiceError } from './errors';
 
 /** Some companies report only once a year, and some have stopped. */
 const OUTDATED_DAYS = 400;
+/** Older yearly results belong to a company that now reports in another way. */
+const OUTDATED_YEAR_DAYS = 730;
 
 /** The tracked companies at the latest close, largest first, one share class each. */
 export async function loadCompanies(): Promise<{ asOf: string; companies: Company[] }> {
@@ -76,12 +78,16 @@ export async function loadCompanies(): Promise<{ asOf: string; companies: Compan
 		.leftJoin(yearAgo, at(yearAgo, sessions[YEAR_SESSIONS]));
 
 	const outdated = addDays(sessions[0], -OUTDATED_DAYS);
+	const outdatedYear = addDays(sessions[0], -OUTDATED_YEAR_DAYS);
 	const list = rows.flatMap(({ sic, marketCap, pricedClose, recent, ...row }): Company[] =>
 		marketCap === null
 			? []
 			: [
 					{
 						...row,
+						...(row.yearEnd && row.yearEnd < outdatedYear
+							? { yearEnd: null, netIncome: null, equity: null }
+							: {}),
 						recent: recent && recent.end >= outdated ? recent : null,
 						industry: industryOf(sic),
 						marketCap: marketCap * (pricedClose ? row.close / pricedClose : 1)
