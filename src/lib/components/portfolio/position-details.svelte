@@ -12,7 +12,7 @@
 	}: { id: string; colspan: number; thesis: string; exit: string; children: Snippet } = $props();
 </script>
 
-<Table.Row {id} class="hover:bg-transparent">
+<Table.Row {id}>
 	<Table.Cell {colspan} class="py-3 pr-2 pl-7.5 whitespace-normal">
 		<dl class="grid max-w-[75ch] gap-x-4 gap-y-1 sm:grid-cols-[auto_1fr] sm:gap-y-2">
 			<dt class="text-muted-foreground max-sm:text-xs">Thesis</dt>

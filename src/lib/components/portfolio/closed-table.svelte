@@ -13,7 +13,7 @@
 
 <Table.Root>
 	<Table.Header>
-		<Table.Row class="hover:bg-transparent">
+		<Table.Row>
 			<Table.Head class="pl-0">Position</Table.Head>
 			<Table.Head class="hidden text-right lg:table-cell">Opened</Table.Head>
 			<Table.Head class="text-right">Closed</Table.Head>

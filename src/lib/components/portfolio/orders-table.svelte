@@ -17,7 +17,7 @@
 
 <Table.Root>
 	<Table.Header>
-		<Table.Row class="hover:bg-transparent">
+		<Table.Row>
 			<Table.Head class="pl-0">Order</Table.Head>
 			<Table.Head>Position</Table.Head>
 			<Table.Head class={['text-right', !filled && 'pr-0']}>Shares</Table.Head>
