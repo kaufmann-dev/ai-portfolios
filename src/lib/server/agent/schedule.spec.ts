@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canStart, isDue, isMorning, nextReview, periodEnd } from './schedule';
+import { canStart, isDue, isReviewTime, nextReview, periodEnd } from './schedule';
 
 describe('periodEnd', () => {
 	it('finds the last session of the week or month, also around holidays', () => {
@@ -58,20 +58,26 @@ describe('nextReview', () => {
 	});
 });
 
-describe('isMorning', () => {
+describe('isReviewTime', () => {
 	it('waits for the day on which the orders fill', () => {
-		// Friday evening, Sunday, and Monday at 6:59 and 7:00 in New York.
-		expect(isMorning(new Date('2026-12-18T22:00:00Z'))).toBe(false);
-		expect(isMorning(new Date('2026-12-20T15:00:00Z'))).toBe(false);
-		expect(isMorning(new Date('2026-12-21T11:59:00Z'))).toBe(false);
-		expect(isMorning(new Date('2026-12-21T12:00:00Z'))).toBe(true);
+		// Friday evening, Sunday, and Monday at 12:59 and 13:00 in New York.
+		expect(isReviewTime(new Date('2026-12-18T22:00:00Z'))).toBe(false);
+		expect(isReviewTime(new Date('2026-12-20T15:00:00Z'))).toBe(false);
+		expect(isReviewTime(new Date('2026-12-21T17:59:00Z'))).toBe(false);
+		expect(isReviewTime(new Date('2026-12-21T18:00:00Z'))).toBe(true);
 		// After the close, the next day counts.
-		expect(isMorning(new Date('2026-12-21T21:30:00Z'))).toBe(false);
+		expect(isReviewTime(new Date('2026-12-21T21:30:00Z'))).toBe(false);
 	});
 
 	it('skips closed days', () => {
-		expect(isMorning(new Date('2027-01-01T15:00:00Z'))).toBe(false);
-		expect(isMorning(new Date('2027-01-04T12:00:00Z'))).toBe(true);
+		expect(isReviewTime(new Date('2027-01-01T19:00:00Z'))).toBe(false);
+		expect(isReviewTime(new Date('2027-01-04T18:00:00Z'))).toBe(true);
+	});
+
+	it('comes earlier on short days', () => {
+		// December 24 closes at 13:00.
+		expect(isReviewTime(new Date('2026-12-24T14:59:00Z'))).toBe(false);
+		expect(isReviewTime(new Date('2026-12-24T15:00:00Z'))).toBe(true);
 	});
 });
 

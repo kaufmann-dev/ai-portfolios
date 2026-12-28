@@ -38,7 +38,7 @@ import {
 } from '../services/strategies';
 import type { Scope } from './scopes';
 
-const INSTRUCTIONS = `AI Portfolios is the owner's app in which Claude manages simulated stock portfolios. Each portfolio follows a strategy, a text that Claude gets at every review. Reviews run inside the app, before the market opens, and Claude places the orders there. They fill at the closing price of the same day.
+const INSTRUCTIONS = `AI Portfolios is the owner's app in which Claude manages simulated stock portfolios. Each portfolio follows a strategy, a text that Claude gets at every review. Reviews run inside the app, three hours before the market closes, and Claude places the orders there. They fill at the closing price of the same day.
 
 These tools manage strategies, portfolios, and reviews, and show how they do. They cannot place, change, or cancel orders. To change what a portfolio holds, change its strategy or notes, or start a review.
 
@@ -507,7 +507,7 @@ function addManageTools(server: McpServer) {
 			title: 'Create portfolio',
 			description:
 				'Creates an empty portfolio. Its first review follows by itself on the next trading day, ' +
-				'before the market opens.',
+				'three hours before the market closes.',
 			inputSchema: z.object({
 				name: portfolioFields.name,
 				strategy,

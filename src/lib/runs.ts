@@ -28,7 +28,7 @@ export type ReviewState =
 	| { kind: 'running'; id: number }
 	/** Due or requested. `id` is null until it is queued, and `for` if it starts in a moment. */
 	| { kind: 'waiting'; id: number | null; for: Wait | null }
-	/** The next review follows on the morning of `on`. */
+	/** The next review follows on `on`. */
 	| { kind: 'scheduled'; on: string }
 	| { kind: 'paused' };
 
@@ -57,7 +57,7 @@ export function describeReviewState(state: ReviewState): string {
 		case 'waiting':
 			return waitText(state.for);
 		case 'scheduled':
-			return `Next review on ${formatDay(state.on)}, before the market opens`;
+			return `Next review on ${formatDay(state.on)}, three hours before the close`;
 		case 'paused':
 			return 'Reviews are paused';
 	}

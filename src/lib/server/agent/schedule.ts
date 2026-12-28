@@ -5,15 +5,14 @@ import {
 	closeAt,
 	effectiveDateFor,
 	lastCompletedSession,
-	newYorkInstant,
 	nextTradingDay,
 	previousTradingDay
 } from '../market/calendar';
 
 /** A run needs time to finish before the close it fills at. */
 const LEAD_MS = 45 * 60_000;
-/** New York time at which scheduled runs start: late enough for the news since the last close. */
-const MORNING = '07:00';
+/** Scheduled runs start this long before the close: after the day's news, with time for retries. */
+const START_MS = 3 * 3_600_000;
 
 /** The Monday on or before a date. */
 function monday(date: string): string {
@@ -64,9 +63,9 @@ export function nextReview(cadence: Cadence, session: string, last: LastReviews)
 	return next;
 }
 
-/** Whether the morning of the day on which orders sent now would fill has come. */
-export function isMorning(now: Date): boolean {
-	return now >= newYorkInstant(effectiveDateFor(now), MORNING);
+/** Whether scheduled runs may start, for the close at which orders sent now would fill. */
+export function isReviewTime(now: Date): boolean {
+	return closeAt(effectiveDateFor(now)).getTime() - now.getTime() <= START_MS;
 }
 
 /**

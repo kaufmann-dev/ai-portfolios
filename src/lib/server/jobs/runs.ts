@@ -5,7 +5,7 @@ import { db } from '../db';
 import { dailyBars, marketSessions, portfolios, runs, strategies } from '../db/schema';
 import { claudeConnection, ClaudeError, runClaude } from '../agent/claude';
 import { reviewPrompt, SYSTEM_PROMPT } from '../agent/prompt';
-import { canStart, isDue, isMorning, nextReview } from '../agent/schedule';
+import { canStart, isDue, isReviewTime, nextReview } from '../agent/schedule';
 import { describeStep, reviewTools } from '../agent/tools';
 import { effectiveDateFor, lastCompletedSession, nextTradingDay } from '../market/calendar';
 import { BENCHMARK, YEAR_SESSIONS } from '../market/history';
@@ -136,7 +136,7 @@ function scheduledPortfolios() {
 }
 
 async function queueDue(session: string, now: Date): Promise<void> {
-	if (!isMorning(now)) return;
+	if (!isReviewTime(now)) return;
 	for (const { id, model, effort, cadence, open, ...last } of await scheduledPortfolios()) {
 		if (open || !isDue(cadence, session, last)) continue;
 		await db
@@ -147,7 +147,7 @@ async function queueDue(session: string, now: Date): Promise<void> {
 }
 
 /**
- * The day on whose morning each portfolio is reviewed next, by portfolio id: null if a review is due
+ * The day on which each portfolio is reviewed next, by portfolio id: null if a review is due
  * now, and missing for a portfolio without scheduled reviews.
  */
 export async function nextReviews(now: Date): Promise<Map<number, string | null>> {
@@ -156,7 +156,7 @@ export async function nextReviews(now: Date): Promise<Map<number, string | null>
 		(await scheduledPortfolios()).map(({ id, cadence, ...last }) => {
 			const next = nextReview(cadence, session, last);
 			if (next !== session) return [id, nextTradingDay(next)];
-			return [id, isMorning(now) ? null : effectiveDateFor(now)];
+			return [id, isReviewTime(now) ? null : effectiveDateFor(now)];
 		})
 	);
 }
