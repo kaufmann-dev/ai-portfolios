@@ -35,8 +35,8 @@ function createAuth() {
 		secret: BETTER_AUTH_SECRET,
 		database: drizzleAdapter(db, { provider: 'pg', schema }),
 		emailAndPassword: { enabled: false },
-		// Browser sessions end seven days after sign-in and are never extended.
-		session: { expiresIn: 60 * 60 * 24 * 7, disableSessionRefresh: true },
+		// Browser sessions end 30 days after sign-in and are never extended.
+		session: { expiresIn: 60 * 60 * 24 * 30, disableSessionRefresh: true },
 		// Coolify's proxy forwards the client address; rate limiting keys on it.
 		advanced: { ipAddress: { ipAddressHeaders: ['x-forwarded-for'] } },
 		// Apps get their tokens at /oauth2/token; the JWT plugin's own route is unused.

@@ -67,7 +67,7 @@ cannot be loaded. Without a sign-in for Claude it starts, but reviews nothing.
 ## Authentication Setup
 
 Every page requires a Pocket ID sign-in via OIDC Authorization Code flow with PKCE, keeping a
-seven-day HttpOnly cookie session. Pocket ID's access policy controls who can sign in, and every
+30-day HttpOnly cookie session. Pocket ID's access policy controls who can sign in, and every
 signed-in user sees all portfolios.
 
 - Public Client: Off
